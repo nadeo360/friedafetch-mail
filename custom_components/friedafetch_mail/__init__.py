@@ -393,6 +393,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
         entry.async_create_background_task(hass, run(), "frieda_postfach_parcels")
 
     entry.async_on_unload(async_track_time_interval(hass, _parcels_tick, PARCELS_INTERVAL))
+    # the first look a minute after start: reminders and DHL's live status need not wait half an hour
+    entry.async_on_unload(async_call_later(hass, 60, _parcels_tick))
     if person := str(opts.get(CONF_PARCEL_PERSON) or ""):
 
         @callback
