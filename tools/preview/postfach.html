@@ -48,13 +48,21 @@ window.__userData = userData;
 if (q.get("tab")) userData.friedafetch_mail_panel = { opts: { tabs: { current: q.get("tab") } } }; // the tab to start with
 // two AI entities, so the accuracy check offers a choice (example names)
 const states = { "ai_task.mein_ki_modell": { entity_id: "ai_task.mein_ki_modell", state: "unknown", attributes: { friendly_name: "Mein KI-Modell" } }, "ai_task.lokales_modell": { entity_id: "ai_task.lokales_modell", state: "unknown", attributes: { friendly_name: "Lokales Modell" } } };
-// calls still waiting for their answer: the page is ready once none is open for a moment (instead of a fixed pause)
+// ready once no call waits for its answer and the panel has not changed for a moment (instead of a fixed pause;
+// on a busy machine that moment comes later by itself)
 let inflight = 0;
-const settled = async (most = 2000) => {
+let changed = Date.now();
+let watched = null;
+const settled = async (most = 4000) => {
   const end = Date.now() + most;
-  for (let quiet = 0; quiet < 3 && Date.now() < end; ) {
-    await new Promise((r) => setTimeout(r, 30));
-    quiet = inflight ? 0 : quiet + 1;
+  while (Date.now() < end) {
+    if (el.shadowRoot && watched !== el.shadowRoot) {
+      watched = el.shadowRoot;
+      changed = Date.now();
+      new MutationObserver(() => { changed = Date.now(); }).observe(watched, { subtree: true, childList: true, attributes: true, characterData: true });
+    }
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 25)));
+    if (!inflight && el.shadowRoot?.childElementCount && Date.now() - changed > 120) return;
   }
 };
 el.hass = { language: "de", locale: { language: "de" }, states, connection: { subscribeMessage: async (cb, m) => { window.__live = window.__live || {}; window.__live[m.type] = cb; return () => { delete window.__live[m.type]; }; } }, callWS: async (m) => { inflight++; try { return await answerWS(m); } finally { inflight--; } } };
