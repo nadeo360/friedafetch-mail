@@ -83,6 +83,17 @@ export function splitMail(text) {
     quoted: quote < 0 ? "" : trim(lines.slice(quote)),
   };
 }
+// Only web pages open in a new tab: a javascript:, data: or file: address from a mail or a server answer does not.
+const openWeb = (url) => {
+  try {
+    const u = new URL(String(url || ""));
+    if (/^https?:$/.test(u.protocol)) window.open(u.href, "_blank", "noopener,noreferrer");
+  } catch (err) {
+    /* not an address */
+  }
+};
+// A host written in Punycode ("xn--") often imitates a known one with look-alike letters: the chip says so.
+const lookalike = (host) => host.split(".").some((label) => label.startsWith("xn--"));
 // Text with its web links as chips that name the real destination (only http/https; everything else stays text)
 const linkify = (text, t) =>
   String(text || "")
@@ -99,7 +110,9 @@ const linkify = (text, t) =>
       const rest = part.slice(url.href.length - (url.href.endsWith("/") && !part.endsWith("/") ? 1 : 0));
       const path = `${url.pathname}${url.search}`.replace(/^\/$/, "");
       const shown = path.length > 24 ? `${path.slice(0, 22)}…` : path;
-      return `<a class="lchip" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer nofollow" aria-label="${esc(fmt(t.linkTo, url.hostname, url.href))}">${ico("link-variant")}<strong>${esc(url.hostname)}</strong>${shown ? `<span>${esc(shown)}</span>` : ""}</a>${esc(rest)}`;
+      const odd = lookalike(url.hostname);
+      const label = fmt(t.linkTo, url.hostname, url.href) + (odd ? ` – ${t.linkLookalike}` : "");
+      return `<a class="lchip ${odd ? "odd" : ""}" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer nofollow" aria-label="${esc(label)}">${ico(odd ? "alert-outline" : "link-variant")}<strong>${esc(url.hostname)}</strong>${shown ? `<span>${esc(shown)}</span>` : ""}${odd ? `<em>${esc(t.linkLookalikeShort)}</em>` : ""}</a>${esc(rest)}`;
     })
     .join("");
 const UNDO_MS = 8000; // how long "Undo" stays after an action (it waits while the pointer or the focus is on it)
@@ -4023,7 +4036,7 @@ class FriedaPostfachPanel extends HTMLElement {
       const res = await this._ws({ type: "friedafetch_mail/insights/unsubscribe", entry_id: this._s.entryId, sender });
       if (res.method === "manual") {
         this._s.notice = fmt(t.fyUnsubManual, name);
-        window.open(res.url, "_blank", "noopener,noreferrer");
+        openWeb(res.url);
         manual = true;
       } else this._s.notice = fmt(t.fyUnsubDone, name);
       await this._loadInsights();
@@ -4330,7 +4343,7 @@ class FriedaPostfachPanel extends HTMLElement {
         },
         "fy-parcel-arrived": () => this._fyCall({ type: "friedafetch_mail/insights/parcel", action: "arrived", parcel_id: el.dataset.id }, null, this.t.fyDone_arrived),
         "fy-parcel-waiting": () => this._fyCall({ type: "friedafetch_mail/insights/parcel", action: "waiting", parcel_id: el.dataset.id }, null, this.t.fyDone_waiting),
-        "fy-track": () => window.open(el.dataset.url, "_blank", "noopener,noreferrer"),
+        "fy-track": () => openWeb(el.dataset.url),
         // a new rule for mails like this one: the sender as its condition, to be changed in the editor
         "rule-from-mail": () => {
           const rule = this._blankRule();

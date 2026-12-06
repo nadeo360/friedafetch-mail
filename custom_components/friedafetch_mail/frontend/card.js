@@ -79,6 +79,16 @@ export function findEntities(hass, deviceId = null) {
   return { device, entry, ...out };
 }
 
+// Only web pages open in a new tab: a javascript:, data: or file: address from a mail does not.
+const openWeb = (url) => {
+  try {
+    const u = new URL(String(url || ""));
+    if (/^https?:$/.test(u.protocol)) window.open(u.href, "_blank", "noopener,noreferrer");
+  } catch (err) {
+    /* not an address */
+  }
+};
+
 class FriedaMailCard extends HTMLElement {
   static getStubConfig() {
     return {};
@@ -180,7 +190,7 @@ class FriedaMailCard extends HTMLElement {
     this.shadowRoot.innerHTML = `${STYLE}<ha-card>
       <div class="head"><ha-icon icon="mdi:email-fast-outline"></ha-icon><span class="ttl">${esc(this._config.title || t.title)}</span>${status}</div>
       ${sections.join("")}${unread}</ha-card>`;
-    this.shadowRoot.querySelectorAll("[data-url]").forEach((b) => b.addEventListener("click", () => window.open(b.dataset.url, "_blank", "noopener,noreferrer")));
+    this.shadowRoot.querySelectorAll("[data-url]").forEach((b) => b.addEventListener("click", () => openWeb(b.dataset.url)));
     this.shadowRoot.querySelectorAll("[data-mid]").forEach((b) => b.addEventListener("click", () => this._open(b.dataset.mid)));
   }
 }

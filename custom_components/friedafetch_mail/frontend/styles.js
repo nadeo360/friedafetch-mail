@@ -713,6 +713,8 @@ export const STYLE = `
   /* links name their real destination */
   .lchip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: baseline; padding: 1px 8px 1px 6px; margin: 1px 0; border-radius: 10px; font-size: .92em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 9%, transparent); --mdc-icon-size: 14px; }
   .lchip span { color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; }
+  .lchip.odd { color: var(--warning-color, #b26a00); background: color-mix(in srgb, var(--warning-color, #ffa600) 14%, transparent); }
+  .lchip em { font-style: normal; font-size: .85em; font-weight: 600; }
   .lchip:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
   /* category colours */
   .cdot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cat, var(--secondary-text-color)); margin: 0 2px; vertical-align: middle; }

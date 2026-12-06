@@ -9,6 +9,8 @@ import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+import custom_components.friedafetch_mail.idle  # noqa: F401 - the patch below needs it imported, whatever test runs alone
+
 pytest_plugins = "pytest_homeassistant_custom_component"
 
 APPLE_ID = "test@icloud.com"

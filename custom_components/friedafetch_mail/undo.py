@@ -24,7 +24,7 @@ class UndoBook:
             del self._steps[token]
         while len(self._steps) >= MAX_STEPS:
             del self._steps[next(iter(self._steps))]  # the oldest
-        token = secrets.token_urlsafe(12)
+        token = secrets.token_urlsafe(32)  # 256 bits: enough even when a quantum computer halves it
         self._steps[token] = {"kind": kind, "data": data, "at": now}
         return token
 

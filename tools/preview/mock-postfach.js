@@ -500,7 +500,7 @@ export function install({ data, q }) {
       const r = find(m.message_id);
       if (!r) return { found: false };
       // with a link, a signature and the quoted history, as replies have them (folded away in the panel)
-      const text = `Hallo,\n\nhier ist der Text zu „${r.subject}“ – Beispieltext der Vorschau. Mehr unter https://www.example.com/termine/2026?ref=mail.\n\nViele Grüße\n${r.name}\n-- \n${r.name} · Beispielweg 1 · 12345 Musterstadt\n\nAm 20.10.2026 um 09:12 schrieb Erika Mustermann <erika@example.com>:\n> Hallo, kurze Frage vorab.\n> Passt dir Samstag?${q.get("xss") ? `\nhttps://evil.example/"><img src=x onerror="window.__xss=1" data-xss> javascript:window.__xss=1 https://ok.example/a"onmouseover="window.__xss=1` : ""}`;
+      const text = `Hallo,\n\nhier ist der Text zu „${r.subject}“ – Beispieltext der Vorschau. Mehr unter https://www.example.com/termine/2026?ref=mail.\n\nViele Grüße\n${r.name}\n-- \n${r.name} · Beispielweg 1 · 12345 Musterstadt\n\nAm 20.10.2026 um 09:12 schrieb Erika Mustermann <erika@example.com>:\n> Hallo, kurze Frage vorab.\n> Passt dir Samstag?${q.get("xss") ? `\nhttps://evil.example/"><img src=x onerror="window.__xss=1" data-xss> javascript:window.__xss=1 https://ok.example/a"onmouseover="window.__xss=1 https://xn--pypal-4ve.example/login` : ""}`;
       return { found: true, mailbox: r.state?.mailbox || "INBOX", text, truncated: false, attachments: r.kind === "ai" && r.ai.category.startsWith("Rechnungen") ? ["Rechnung.pdf"] : [], suspicious: false };
     }
     if (m.type === "friedafetch_mail/ai/apply") {

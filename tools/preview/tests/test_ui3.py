@@ -183,7 +183,9 @@ def test_a_failed_undo_from_done_today_says_so(open_panel) -> None:
 
 def test_the_rule_sentence_is_text_even_for_hostile_values(open_panel) -> None:
     panel = open_panel("postfach")
-    panel.js("el._setTab('rules'); await wait(300); root.querySelector('[data-action=\"new\"]').click(); await wait(300);")
+    panel.js(
+        "el._setTab('rules'); await wait(300); root.querySelector('[data-action=\"new\"]').click(); await wait(300);"
+    )
     panel.js(
         "const v = root.querySelector('.cond .c-value'); v.value = '<img src=x onerror=alert(1)>'; v.dispatchEvent(new Event('input', { bubbles: true }));"
         " const m = root.querySelector('#f-move'); if (m) { m.value = '&lt;b&gt;Ordner</span><i>'; m.dispatchEvent(new Event('input', { bubbles: true })); }"
@@ -198,3 +200,57 @@ def test_the_rule_sentence_is_text_even_for_hostile_values(open_panel) -> None:
     assert "A</span><b>B" in got["direct"]  # taken as it is, not cut at a tag
     panel.js("el._render(); await wait(100);")  # a full redraw escapes it too
     assert panel.count("#rule-sentence *") == 0
+
+
+PROBE = "return { ran: !!window.__xss, nodes: root.querySelectorAll('[data-xss], script, [onerror], [onload], [onmouseover]').length };"
+
+
+@pytest.mark.parametrize("phone", [False, True], ids=["desktop", "phone"])
+def test_hostile_mail_content_stays_text_in_every_view(open_panel, phone: bool) -> None:
+    """Where a subject or name shows up beyond the list: the sender's page, the quick check, today, the history,
+    a rule from the mail, the opened text with its links. A panel cannot set a CSP; this is what it would guard."""
+    panel = open_panel("postfach", "xss=1&textslow=20&actslow=20", phone=phone)
+    seen = []
+
+    def click(selector: str, ms: int) -> bool:
+        """Click when the view has it (a phone shows some of it in a sheet); the desktop run must have them all."""
+        there = panel.js("return !!root.querySelector(arg);", selector)
+        if there:
+            panel.click(selector, ms)
+        return there
+
+    def check(where: str) -> None:
+        got = panel.js(PROBE)
+        seen.append(where)
+        assert got == {"ran": False, "nodes": 0}, where
+
+    check("list")
+    click('.mlist [data-action="act-open"]', 900)
+    check("reader")
+    click('.rtop ~ .rbody [data-action="mail-text"], .reader [data-action="mail-text"]', 700)
+    panel.js("root.querySelectorAll('details.fold').forEach((d) => (d.open = true)); await wait(100);")
+    check("text")
+    odd = panel.js(
+        "return [...root.querySelectorAll('.lchip.odd')].map((a) => [a.querySelector('strong').textContent, a.getAttribute('aria-label')]);"
+    )
+    assert odd and odd[0][0] == "xn--pypal-4ve.example" and "Punycode" in odd[0][1]
+    click(".reader .whobtn", 700)
+    check("sender page")
+    panel.js("el._s.senderPage = null; el._render(); await wait(200);")
+    click('.rtop [data-action="mail-act"][data-v="archive"]', 600)
+    panel.js("el._hideUndo();")
+    click('[data-action="hist-open"]', 300)
+    check("done today")
+    panel.page.keyboard.press("Escape")
+    panel.js("await wait(300);")
+    if click('[data-action="qc-open"]', 600):
+        check("quick check")
+        panel.page.keyboard.press("Escape")
+        panel.js("await wait(500);")
+    panel.js("el._setTab('foryou'); await wait(700);")
+    check("for you")
+    panel.js(
+        "el._setTab('rules'); await wait(300); root.querySelector('[data-action=\"new\"]').click(); await wait(300);"
+    )
+    check("rule editor")
+    assert len(seen) >= (6 if phone else 8)
