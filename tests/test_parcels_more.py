@@ -378,3 +378,15 @@ async def test_calendar_and_tool(hass: HomeAssistant) -> None:
         "address": "12345 Musterstadt",
         "until": parcels[2]["place"]["until"],
     }
+
+
+def test_a_warning_in_an_order_confirmation_is_no_status() -> None:
+    """Regression (a real chocolate shop): "falls Ihr Paket … nicht zugestellt werden kann" made the order a problem."""
+    text = (
+        "Bestätigung über den Erhalt Ihrer Bestellung (Bestellnr. 2160001)\n\nvielen Dank für Ihre Bestellung im "
+        "Beispiel Schoko-Laden! \n\nBitte prüfen Sie Ihre Angaben auf deren Richtigkeit, falls Ihr Paket aufgrund eines "
+        "Adressfehlers oder dessen Unvollständigkeit nicht zugestellt werden kann, kommt es als kostenpflichtige "
+        "Rücksendung wieder zu uns.\n\nProdukte\n\n 9 Stk\n\n Pralinenbox\n\n 266,40 €\n"
+    )
+    info = parse(_mail("online-shop@schoko.example", "Ihre Bestellung im Beispiel Onlineshop"), text, SENT)
+    assert info is None or info["status"] == "ordered"

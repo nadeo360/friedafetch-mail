@@ -29,7 +29,8 @@ from typing import Any
 # 7: drop-off spot, mailbox, neighbour and "nicht geklappt"; where to pick a parcel up (place, code, deadline);
 #    returns and refunds; GO!, FedEx, TNT, Post AT/CH, Liefery; one number across carriers (a hand-over); time
 #    windows without "Uhr"; the shop a carrier names in its subject; status words read without link lists
-PARSER = 7
+# 8: sentences with "falls", "wenn", "sollte" … tell no status ("falls Ihr Paket nicht zugestellt werden kann")
+PARSER = 8
 
 # carrier id: (name, sender domains, number patterns, tracking link with {n})
 CARRIERS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...], str]] = {
@@ -349,11 +350,20 @@ def _status(subject: str, text: str) -> str | None:
             return status
     if ORDERED.search(subject.strip()):
         return "ordered"
-    words = readable(text)[:800]
+    words = _no_conditions(readable(text))[:800]
     for status, pattern in STATUS:
         if re.search(pattern, words, re.IGNORECASE):
             return status
     return "ordered" if ORDERED.search(words[:400]) else None
+
+
+_CONDITION = re.compile(r"\b(?:falls|wenn|sollte[n]?|sofern|ggf|gegebenenfalls|if|should|in case)\b", re.IGNORECASE)
+
+
+def _no_conditions(words: str) -> str:
+    """The text without its "if" sentences: an order confirmation warns what happens if a parcel cannot be
+    delivered – that is no status."""
+    return " ".join(x for x in re.split(r"(?<=[.!?\n])\s+", words) if not _CONDITION.search(x))
 
 
 def _working_days(start: date, count: int, *, saturday: bool) -> date:
