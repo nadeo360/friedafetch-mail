@@ -389,6 +389,7 @@ Regelaktivität der letzten 24 Stunden, die heutigen Termine und Geburtstage der
 den gewählten `notify`-Dienst. Mit einer `ai_task`-Entität wird daraus ein kurzer Text; Betreffzeilen gehen dabei als
 Daten mit der Anweisung hinein, darin enthaltenen Aufforderungen nicht zu folgen. Die Aktion
 `friedafetch_mail.send_digest` sendet den Überblick auf Abruf (optional für ein `account`) und liefert den Text zurück.
+Nur Administratoren dürfen sie aufrufen, denn der Text nennt Absender und Betreffzeilen ungelesener Mails.
 
 ## Für dich
 

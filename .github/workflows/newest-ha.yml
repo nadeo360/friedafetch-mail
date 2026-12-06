@@ -34,9 +34,19 @@ jobs:
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
       # deliberately not hash-pinned: this run is about what is new; it holds no secrets and only reads the repository
       - name: Install the newest release over the test plugin
+        # the test plugin pins what the Home Assistant it was built for pins (SQLAlchemy, Pillow, ...): the newest
+        # release's own pins win, or the resolver finds no solution between two releases of the test plugin
+        env:
+          PINS: |
+            import json, re, sys
+            info = json.load(sys.stdin)["info"]
+            print("homeassistant==" + info["version"])
+            for req in info["requires_dist"] or []:
+                if ";" not in req and re.fullmatch(r"[A-Za-z0-9_.\-\[\]]+==[^,\s]+", req.replace(" ", "")):
+                    print(req.replace(" ", ""))
         run: |
           curl -fsS https://pypi.org/pypi/homeassistant/json \
-            | python -c "import json, sys; print('homeassistant==' + json.load(sys.stdin)['info']['version'])" > newest.txt
+            | python -c "$PINS" > newest.txt
           cat newest.txt
           uv pip install --system --override newest.txt -r requirements/ha-next/test.in
       - run: python -m pytest -q --timeout=120 -p tests.newest_ha tests

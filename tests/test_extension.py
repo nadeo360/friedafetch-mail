@@ -279,6 +279,28 @@ async def test_send_digest_service(hass: HomeAssistant) -> None:
         )
 
 
+async def test_send_digest_is_for_admins_only(hass: HomeAssistant, hass_read_only_user) -> None:
+    """The response lists senders and subjects of unread mail: a dashboard user may not read the mailbox that way."""
+    from homeassistant.exceptions import Unauthorized
+
+    core = await setup_core(hass)
+    with patch(
+        "custom_components.friedafetch_mail.digest.async_send_digest",
+        AsyncMock(return_value={"sent_to": "persistent_notification", "message": "x"}),
+    ) as send:
+        await setup_postfach(hass, core)
+        with pytest.raises(Unauthorized):
+            await hass.services.async_call(
+                "friedafetch_mail",
+                "send_digest",
+                {},
+                blocking=True,
+                return_response=True,
+                context=Context(user_id=hass_read_only_user.id),
+            )
+    send.assert_not_awaited()
+
+
 async def test_birthday_sensor(hass: HomeAssistant) -> None:
     from homeassistant.util import dt as dt_util
 

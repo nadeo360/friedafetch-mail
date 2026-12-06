@@ -364,7 +364,8 @@ At the configured time Frieda Postfach collects unread mail since yesterday (new
 activity of the last 24 hours, today's events and birthdays in the next 7 days and sends them through the chosen
 `notify` service. With an `ai_task` entity the overview is phrased as a short text; mail subjects are passed as data
 with the instruction not to follow anything inside them. The action `friedafetch_mail.send_digest` sends it on
-demand (optionally for one `account`) and returns the text.
+demand (optionally for one `account`) and returns the text. Only administrators may call it: the text lists the
+senders and subjects of unread mail.
 
 ## For you
 

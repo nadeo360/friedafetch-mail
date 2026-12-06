@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 
 from custom_components.friedafetch.mail import MailboxNotFound, MailError
@@ -15,6 +16,14 @@ from custom_components.friedafetch_mail import mailstate
 from custom_components.friedafetch_mail.mailstate import MailState
 
 from .conftest import setup_core, setup_postfach
+
+OCTOBER = "2026-10-20T12:00:00+02:00"
+
+
+@pytest.fixture(autouse=True)
+def _in_october(freezer: FrozenDateTimeFactory) -> None:
+    freezer.move_to(OCTOBER)  # the lines below are of 20 October 2026: the log keeps 30 days
+
 
 SEEN, FLAGGED = "\\Seen", "\\Flagged"
 

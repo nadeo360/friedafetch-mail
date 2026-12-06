@@ -138,7 +138,7 @@
   "services": {
     "send_digest": {
       "name": "Send daily overview",
-      "description": "Sends the daily overview (unread e-mails, rule activity, today's events, birthdays) now.",
+      "description": "Sends the daily overview (unread e-mails, rule activity, today's events, birthdays) now. Administrators only.",
       "fields": {
         "account": {
           "name": "Account",

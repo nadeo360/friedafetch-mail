@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 
 from custom_components.friedafetch_mail.activity import TRASH, folder_of, kind_of, summarize
@@ -475,7 +476,10 @@ async def test_setup_backfills_the_activity(hass: HomeAssistant) -> None:
     assert [i["uid"] for i in entry.runtime_data.activity.items] == [7]
 
 
-async def test_steps_wait_for_their_line_and_merge_quiet_passes(hass: HomeAssistant) -> None:
+async def test_steps_wait_for_their_line_and_merge_quiet_passes(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to("2026-10-20T12:00:00+02:00")  # the lines are of that day: the log keeps 30 days
     entry = await _setup(hass)
     log = entry.runtime_data.activity
     log.add_event({"message_id": "<1@example.com>"}, {"time": "2026-10-20T10:00:01+02:00", "kind": "ai_sent"})

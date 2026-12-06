@@ -138,7 +138,7 @@
   "services": {
     "send_digest": {
       "name": "Tagesüberblick senden",
-      "description": "Sendet den Tagesüberblick (ungelesene Mails, Regelaktivität, heutige Termine, Geburtstage) sofort.",
+      "description": "Sendet den Tagesüberblick (ungelesene Mails, Regelaktivität, heutige Termine, Geburtstage) sofort. Nur für Administratoren.",
       "fields": {
         "account": {
           "name": "Konto",

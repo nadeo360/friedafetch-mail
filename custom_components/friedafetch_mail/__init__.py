@@ -14,6 +14,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later, async_track_time_change, async_track_time_interval
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
@@ -113,7 +114,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             raise HomeAssistantError(f"No Frieda Postfach account matches '{wanted}'")
         return {"results": results}
 
-    hass.services.async_register(
+    # admins only: the response holds the digest, which lists the senders and subjects of unread mail
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_SEND_DIGEST,
         _send_digest,
