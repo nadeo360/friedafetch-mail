@@ -482,6 +482,12 @@ Verbindung, Leitplanken und Änderungsprotokoll; die Push-Verbindung ist eine zw
 Mails wartet. Die Tools von Frieda Postfach folgen Friedas Optionen: Schreibende Regel-Tools verschwinden im
 Nur-Lesen-Modus, und Freigaben gelten wie für jedes andere Frieda-Tool. Siehe [SECURITY.md](https://github.com/nadeo360/friedafetch-mail/blob/main/SECURITY.md).
 
+**Mails bleiben Text.** Betreffs, Absender, Inhalte und KI-Antworten erscheinen in Panel und Karte nur als Text; Links
+öffnen nur für http(s), und Links, deren Host in Punycode geschrieben ist (`xn--…`, Buchstaben, die anderen
+gleichen), sind als Doppelgänger markiert. Rückgängig-Tokens sind 256-Bit-Zufallswerte. Jedes Release-Zip enthält
+`integrity.json`; weicht eine Datei vom Release ab, nennt eine Reparatur sie. `scripts/verify_release.sh vX.Y.Z`
+prüft ein heruntergeladenes Release (Prüfsumme und signierte Herkunft).
+
 **Diagnose** (Einstellungen → Geräte & Dienste → Frieda Postfach → ⋮ → Diagnose herunterladen) enthält Versionen,
 Optionen, den Aufbau der Regeln, Automatik- und Push-Status, Läufe und KI-Nutzung als Zahlen sowie die Größe der
 Aktivität und ob der Server CONDSTORE anbietet – keine Betreffs, Absender, Namen, Message-IDs, Regelwerte, von

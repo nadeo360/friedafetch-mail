@@ -450,6 +450,12 @@ and change log; the push connection is a second, read-only IMAP session that onl
 Frieda Postfach follow Frieda's options: writing rule tools disappear in read-only mode, and approvals apply as for
 every other Frieda tool. See [SECURITY.md](https://github.com/nadeo360/friedafetch-mail/blob/main/SECURITY.md).
 
+**Mail stays text.** Subjects, senders, bodies and AI answers are shown only as text in the panel and the card; links
+open only for http(s), and links whose host is written in punycode (`xn--…`, letters that look like others) are
+marked as lookalikes. Undo tokens are 256-bit random values. Every release zip carries `integrity.json`; if a file
+differs from the release, a repair names it. `scripts/verify_release.sh vX.Y.Z` checks a downloaded release
+(checksum and signed provenance).
+
 **Diagnostics** (Settings → Devices & services → Frieda Postfach → ⋮ → Download diagnostics) contain versions,
 options, the structure of the rules, automation and push status, runs and AI use as numbers, and the size of the
 activity and whether the server offers CONDSTORE – no subjects, senders, names, Message-IDs, rule values, the
