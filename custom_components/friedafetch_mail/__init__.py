@@ -59,6 +59,12 @@ def _core_entry(hass: HomeAssistant, entry: ConfigEntry) -> ConfigEntry | None:
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the overview action and follow reloads of the Frieda accounts."""
     try:
+        from .integrity import async_check_integrity  # noqa: PLC0415
+
+        await async_check_integrity(hass)
+    except Exception as err:  # noqa: BLE001 - the check must never block the setup
+        _LOGGER.debug("Integrity check failed: %s", err)
+    try:
         from custom_components.friedafetch import SIGNAL_ACCOUNT_READY, SIGNAL_ACCOUNT_UNLOADED  # noqa: PLC0415
         from custom_components.friedafetch.schema import vol  # noqa: PLC0415
     except Exception as err:  # noqa: BLE001 - not only ImportError: a Frieda too old for this Home Assistant breaks too

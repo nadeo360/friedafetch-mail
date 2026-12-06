@@ -17,3 +17,5 @@ custom_components/friedafetch
 
 # Hypothesis example database (local fuzzing state)
 .hypothesis/
+coverage.json
+custom_components/*/integrity.json

@@ -187,6 +187,10 @@
     "health": {
       "title": "Frieda Postfach ({account}) hat seit einer Stunde ein Problem",
       "description": "{problems}\n\npush: die IDLE-Verbindung steht nicht; look: gelesen/markiert lässt sich nicht lesen; ai: die KI-Aufgabe antwortet mit einem Fehler; pass_slow: ein Durchgang neuer Mails dauert sehr lange; throttled: iCloud bittet um Pause, die Hintergrundarbeit pausiert; for_you: der Blick auf gesendete Mails oder Newsletter scheitert. Die Meldung verschwindet von selbst, sobald alles wieder läuft. Details: die Attribute des Problem-Sensors und die Diagnosedaten."
+    },
+    "files_changed": {
+      "title": "Dateien von Frieda Postfach weichen von Release {version} ab",
+      "description": "{count} Datei(en) dieser Integration sind nicht die von Release {version}: {files}\n\nDas passiert, wenn ein Download abgebrochen ist, ein Update nur halb ankam oder Dateien zweier Versionen vermischt wurden. Installiere das Release erneut (oder spiele sein ZIP noch einmal ein) und starte Home Assistant neu. Hast du Dateien absichtlich geändert, kannst du das ignorieren."
     }
   }
 }

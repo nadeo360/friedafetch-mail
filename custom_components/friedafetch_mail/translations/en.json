@@ -187,6 +187,10 @@
     "health": {
       "title": "Frieda Postfach ({account}) has had a problem for an hour",
       "description": "{problems}\n\npush: the IDLE connection is down; look: reading read/flagged fails; ai: the AI task answers with an error; pass_slow: a pass of new mail takes very long; throttled: iCloud asks to slow down, the background work pauses; for_you: looking at sent mail or newsletters fails. This goes away by itself once everything works again. Details: the attributes of the problem sensor and the diagnostics."
+    },
+    "files_changed": {
+      "title": "Files of Frieda Postfach differ from release {version}",
+      "description": "{count} file(s) of this integration are not those of release {version}: {files}\n\nThat happens when a download broke off, an update only half arrived or files of two versions got mixed. Reinstall the release (or install it again from its zip) and restart Home Assistant. If you changed files on purpose, you can ignore this."
     }
   }
 }

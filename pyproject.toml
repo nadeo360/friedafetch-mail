@@ -49,3 +49,14 @@ reportIncompatibleMethodOverride = false
 # what was found when the check came (narrowing that pyright cannot follow, gaps in library type hints) is in
 # .basedpyright/baseline.json; CI fails on every new finding, and the baseline only shrinks
 baselineFile = ".basedpyright/baseline.json"
+
+# scripts/coverage_gate.py: floors for lines and branches (CI fails below them)
+[tool.coverage_gate]
+total = 87
+[tool.coverage_gate.files]
+"actions.py" = 82
+"ai.py" = 84
+"frontend.py" = 84
+"mailstate.py" = 92
+"rules.py" = 90
+"undo.py" = 90
