@@ -166,7 +166,8 @@ def parse_list(value: Any) -> list[str]:
         items = [str(v) for v in value]
     else:
         items = re.split(r"[\n,;]+", str(value or ""))
-    return [i.strip().lower().lstrip("@") for i in items if i.strip()]
+    cleaned = (i.strip().lower().lstrip("@").strip() for i in items)
+    return [i for i in cleaned if i and not i.startswith("@")]  # "@" alone or "@ @x" name nothing
 
 
 def parse_when(value: Any, tz: Any) -> datetime | date | None:

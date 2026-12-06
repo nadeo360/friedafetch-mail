@@ -48,18 +48,28 @@ window.__userData = userData;
 if (q.get("tab")) userData.friedafetch_mail_panel = { opts: { tabs: { current: q.get("tab") } } }; // the tab to start with
 // two AI entities, so the accuracy check offers a choice (example names)
 const states = { "ai_task.mein_ki_modell": { entity_id: "ai_task.mein_ki_modell", state: "unknown", attributes: { friendly_name: "Mein KI-Modell" } }, "ai_task.lokales_modell": { entity_id: "ai_task.lokales_modell", state: "unknown", attributes: { friendly_name: "Lokales Modell" } } };
-el.hass = { language: "de", locale: { language: "de" }, states, connection: { subscribeMessage: async (cb, m) => { window.__live = window.__live || {}; window.__live[m.type] = cb; return () => { delete window.__live[m.type]; }; } }, callWS: async (m) => {
+// calls still waiting for their answer: the page is ready once none is open for a moment (instead of a fixed pause)
+let inflight = 0;
+const settled = async (most = 2000) => {
+  const end = Date.now() + most;
+  for (let quiet = 0; quiet < 3 && Date.now() < end; ) {
+    await new Promise((r) => setTimeout(r, 30));
+    quiet = inflight ? 0 : quiet + 1;
+  }
+};
+el.hass = { language: "de", locale: { language: "de" }, states, connection: { subscribeMessage: async (cb, m) => { window.__live = window.__live || {}; window.__live[m.type] = cb; return () => { delete window.__live[m.type]; }; } }, callWS: async (m) => { inflight++; try { return await answerWS(m); } finally { inflight--; } } };
+async function answerWS(m) {
   if (m.type === "frontend/get_user_data") return { value: userData[m.key] ?? null };
   if (m.type === "frontend/set_user_data") { userData[m.key] = structuredClone(m.value); return null; }
   const answer = await mock(m);
   if (answer !== undefined) return answer;
   return structuredClone(data[m.type] || {});
-} };
+}
 if (q.get("pending")) data["friedafetch_mail/rules/history"].current = { trigger: "push", started: new Date(Date.now() - 4000).toISOString(), ai: true };
 if (q.get("update")) { q.set("v", "dev-alt"); q.set("server", "dev-neu"); }
 if (q.get("server")) data["friedafetch_mail/accounts"].version = q.get("server");
 await import(`./postfach/panel.js?v=${q.get("v") || "__BUILD__"}`); // a new key per build, so no browser keeps old panel files
-await new Promise((r) => setTimeout(r, 700));
+await settled();
 const root = el.shadowRoot;
 const scene = q.get("scene");
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));

@@ -154,6 +154,11 @@ def test_addresses_from_what_the_ai_or_the_options_give(value) -> None:
         assert item and item == item.strip().lower() and not item.startswith("@")
 
 
+def test_an_at_sign_alone_names_nobody() -> None:
+    """Found by the fuzz test: "@" alone in the options became an empty entry, "@ x" one with a space."""
+    assert parse_list("@, @ x ,a@B.de;@@") == ["x", "a@b.de"]
+
+
 @given(st.one_of(ODD, st.text(max_size=40), st.datetimes().map(str), st.dates().map(str)))
 def test_dates_the_ai_names_are_a_date_or_nothing(value) -> None:
     when = parse_when(value, UTC)
