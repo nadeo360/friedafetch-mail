@@ -10,6 +10,12 @@ STATE = """() => { const el = document.querySelector('friedafetch-mail-panel'); 
     first: r.querySelector('.mlist li.m').getBoundingClientRect().top }; }"""
 
 
+def _until(page, check: str) -> dict:
+    """Wait until the panel has followed the new size (slow runners need more than a fixed pause), then read it."""
+    page.wait_for_function(f"(() => {{ const s = ({STATE})(); return {check}; }})()", timeout=5000)
+    return page.evaluate(STATE)
+
+
 def _phone(browser, site, width: int, height: int):
     ctx = browser.new_context(viewport={"width": width, "height": height}, has_touch=True, is_mobile=True)
     page = ctx.new_page()
@@ -25,16 +31,13 @@ def test_folding_open_and_shut_keeps_the_mail(browser, site) -> None:
     assert folded["reader"] == "none" and folded["open"] is None  # the outer screen: the list only
     assert folded["toolbar"] <= 46 and folded["first"] < 260  # a slim head: the first mail in the upper third
     page.set_viewport_size({"width": 626, "height": 890})  # opened: list and mail side by side
-    page.wait_for_timeout(900)
-    opened = page.evaluate(STATE)
+    opened = _until(page, "s.reader !== 'none' && !!s.open && !s.sheet")
     assert opened["reader"] != "none" and opened["open"] and not opened["sheet"]
     page.set_viewport_size({"width": 466, "height": 678})  # shut again: the same mail as its own page
-    page.wait_for_timeout(900)
-    shut = page.evaluate(STATE)
+    shut = _until(page, "s.sheet")
     assert shut["sheet"] and shut["open"] == opened["open"]
     page.set_viewport_size({"width": 626, "height": 890})  # and back into the reading pane
-    page.wait_for_timeout(900)
-    again = page.evaluate(STATE)
+    again = _until(page, "!s.sheet && s.reader !== 'none'")
     assert not again["sheet"] and again["reader"] != "none" and again["open"] == opened["open"]
     rtop = page.evaluate(
         "() => document.querySelector('friedafetch-mail-panel').shadowRoot.querySelector('.reader .rtop').getBoundingClientRect().height"
