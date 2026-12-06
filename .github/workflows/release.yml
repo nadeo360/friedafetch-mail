@@ -3,9 +3,11 @@ name: Release assets
 # Builds the HACS zip from the tagged source and signs it with GitHub's build provenance attestation.
 # Frieda Postfach has no Python requirements of its own, so there is no SBOM.
 
+# It starts with the push of the tag, so the zip is built while CI checks the same commit; it lands in a draft
+# release that scripts/release.py publishes with the notes once CI has passed (or deletes with the tag if not).
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -26,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -34,7 +36,7 @@ jobs:
 
       - name: Check that manifest version matches the tag
         run: |
-          TAG="${{ github.event.release.tag_name || inputs.tag }}"
+          TAG="${{ github.event_name == 'push' && github.ref_name || inputs.tag }}"
           VERSION=$(python -c "import json; print(json.load(open('custom_components/friedafetch_mail/manifest.json'))['version'])")
           echo "tag=$TAG manifest=$VERSION"
           test "v$VERSION" = "$TAG"
@@ -58,7 +60,7 @@ jobs:
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         # the Sigstore bundle of the attestation goes along, so the signature can be checked offline
         # (cosign verify-blob-attestation / gh attestation verify --bundle) and is visible to OpenSSF Scorecard
@@ -66,4 +68,7 @@ jobs:
           cp "$BUNDLE" friedafetch_mail.zip.sigstore.json
           # the SLSA provenance itself (the DSSE envelope of the bundle), in the usual *.intoto.jsonl form
           python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['dsseEnvelope']))" "$BUNDLE" > friedafetch_mail.zip.intoto.jsonl
+          # a draft for scripts/release.py to publish; a release that exists already (rebuild by hand) keeps its state
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "Built; waiting for CI." --repo "$GITHUB_REPOSITORY"
           gh release upload "$TAG" friedafetch_mail.zip friedafetch_mail.zip.sha256 friedafetch_mail.zip.sigstore.json friedafetch_mail.zip.intoto.jsonl --clobber --repo "$GITHUB_REPOSITORY"
