@@ -16,6 +16,7 @@ PARSER bumps when the patterns learn something new: the shipping mails of the la
 
 from __future__ import annotations
 
+import bisect
 import re
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -464,8 +465,8 @@ def items(subject: str, text: str) -> tuple[list[dict[str, Any]], int]:
     filled = [i for i, x in enumerate(lines) if x]
 
     def after(i: int, n: int = 1) -> str:
-        nxt = [j for j in filled if j > i]
-        return lines[nxt[n - 1]] if len(nxt) >= n else ""
+        at = bisect.bisect_right(filled, i) + n - 1  # the n-th filled line after line i (no scan: long mails stay fast)
+        return lines[filled[at]] if at < len(filled) else ""
 
     found: dict[str, dict[str, Any]] = {}
 
