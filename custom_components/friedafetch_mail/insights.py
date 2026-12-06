@@ -349,6 +349,7 @@ class Insights:
             self._subs_at = 0.0
         self._last_uid = data.get("last_uid")
         self._validity = data.get("validity")
+        self._bring_back()
         self._loaded = True
 
     def _data(self) -> dict[str, Any]:
@@ -483,7 +484,24 @@ class Insights:
         if kind == "silent":
             self.parcel_silent = []  # quiet parcels of every shop are asked about again
         self.dismissed.pop(kind, None)
+        self._bring_back()  # the kept ones show at once, not only after the next look
         await self._save()
+
+    def _bring_back(self) -> bool:
+        """Replies and newsletters kept whole that are no longer dismissed go back into their list (after "show all
+        again", or a state of 1.0.59 where that left them out until the next look)."""
+        lists = {"followup": self.followups, "subscription": self.subscriptions}
+        back = [
+            h
+            for h in self.hidden
+            if h.get("kind") in lists and h.get("id") not in (self.dismissed.get(str(h.get("kind"))) or [])
+        ]
+        for h in back:
+            target = lists[str(h["kind"])]
+            if not any(x.get("id") == h.get("id") for x in target):
+                target.append(copy.deepcopy(h.get("item") or {}))
+            self.hidden.remove(h)
+        return bool(back)
 
     def _step(self, proposal: dict[str, Any], kind: str, **extra: Any) -> None:
         if self._activity is not None and proposal.get("message_id"):

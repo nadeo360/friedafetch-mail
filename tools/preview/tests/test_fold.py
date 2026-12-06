@@ -112,3 +112,14 @@ def test_done_can_be_undone_later_from_the_history(open_panel) -> None:
     )
     assert panel.js("return el._s.error || null;") is None
     assert first in panel.js("return el._s.insights.followups.map((f) => f.id);")
+
+
+def test_show_all_again_brings_the_replies_back_at_once(open_panel) -> None:
+    panel = open_panel("postfach", "tab=foryou")
+    panel.js("el._setTab('foryou'); await wait(600);")
+    ids = panel.js("return el._s.insights.followups.map((f) => f.id);")
+    for fid in ids:
+        panel.click(f'[data-action="fy-dismiss"][data-kind="followup"][data-id="{fid}"]', 400)
+    assert panel.js("return el._s.insights.followups.length;") == 0
+    panel.click('[data-action="fy-restore"][data-kind="followup"]', 500)
+    assert sorted(panel.js("return el._s.insights.followups.map((f) => f.id);")) == sorted(ids)

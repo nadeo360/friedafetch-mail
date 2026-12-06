@@ -759,6 +759,13 @@ export function install({ data, q }) {
         fy.parcel_silent = [];
       }
       delete fy.dismissed[m.kind];
+      // like the backend: the kept replies and newsletters show again at once
+      const lists = { followup: "followups", subscription: "subscriptions" };
+      for (const h of fyHidden.filter((x) => lists[x.kind] === lists[m.kind] && lists[m.kind])) {
+        if (!fy[lists[h.kind]].some((x) => x.id === h.id)) fy[lists[h.kind]].push(h.item);
+      }
+      fyHidden = fyHidden.filter((x) => x.kind !== m.kind || !lists[m.kind]);
+      fy.week.waiting = fy.followups.length;
       return fy;
     }
     if (m.type === "friedafetch_mail/insights/parcel") {

@@ -60,3 +60,25 @@ async def test_only_the_last_ones_are_kept_whole(hass: HomeAssistant) -> None:
     for n in range(50):
         await insights.async_dismiss("followup", f"f{n}")
     assert len(insights.hidden) == 40 and insights.hidden[0]["id"] == "f10"
+
+
+async def test_show_all_again_brings_them_back_at_once(hass: HomeAssistant) -> None:
+    """Regression: "show N hidden ones again" only forgot the dismissal; the replies came back with the next look,
+    hours later – it looked as if nothing happened."""
+    insights, _ = await _insights(hass)
+    insights.followups = [{"id": "f1", "subject": "Angebot Küche"}, {"id": "f2", "subject": "Termin"}]
+    await insights.async_dismiss("followup", "f1")
+    await insights.async_dismiss("followup", "f2")
+    await insights.async_restore("followup")
+    assert sorted(f["id"] for f in insights.followups) == ["f1", "f2"] and insights.hidden == []
+
+
+async def test_a_state_left_by_1_0_59_heals_on_load(hass: HomeAssistant) -> None:
+    insights, _ = await _insights(hass)
+    insights.followups = [{"id": "f1", "subject": "Angebot Küche"}]
+    await insights.async_dismiss("followup", "f1")
+    insights.dismissed.pop("followup")  # what "show all again" left: kept whole, not dismissed, not listed
+    await insights._save()  # noqa: SLF001
+    insights._loaded = False  # noqa: SLF001
+    await insights.async_load()
+    assert [f["id"] for f in insights.followups] == ["f1"] and insights.hidden == []
