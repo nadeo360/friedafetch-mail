@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from custom_components.friedafetch_mail.activity import ActivityLog
 from custom_components.friedafetch_mail.idle import MailWatcher
@@ -14,6 +15,11 @@ from custom_components.friedafetch_mail.locate import async_locate
 from custom_components.friedafetch_mail.mailstate import MailState
 
 SEEN, FLAGGED = "\\Seen", "\\Flagged"
+
+
+def _now() -> str:
+    """Against a real server the lines are of today: the activity keeps 30 days (a fixed date would fall out)."""
+    return dt_util.now().isoformat(timespec="seconds")
 
 
 async def test_capabilities_status_and_flags(account: dict[str, Any], mail: Any) -> None:
@@ -69,7 +75,7 @@ async def test_read_flagged_and_moved_on_another_device(
     uids = [device.append("INBOX", f"<m{i}@example.com>") for i in range(3)]
     log = ActivityLog(hass, "imap")
     await log.async_load()
-    log.add_pass("push", "2026-10-21T09:00:00+02:00", [_line(u, f"<m{i}@example.com>") for i, u in enumerate(uids)])
+    log.add_pass("push", _now(), [_line(u, f"<m{i}@example.com>") for i, u in enumerate(uids)])
     state = MailState(mail, log)
 
     def states() -> dict[str, Any]:
@@ -152,7 +158,7 @@ async def test_actions_from_the_panel(hass: HomeAssistant, account: dict[str, An
     uids = [device.append("INBOX", f"<a{i}@example.com>") for i in range(2)]
     log = ActivityLog(hass, "act")
     await log.async_load()
-    log.add_pass("push", "2026-10-21T09:00:00+02:00", [_line(u, f"<a{i}@example.com>") for i, u in enumerate(uids)])
+    log.add_pass("push", _now(), [_line(u, f"<a{i}@example.com>") for i, u in enumerate(uids)])
     link = SimpleNamespace(
         activity=log, mail=mail, clients=SimpleNamespace(guard=None, audit=None, mail=mail), state=None
     )
