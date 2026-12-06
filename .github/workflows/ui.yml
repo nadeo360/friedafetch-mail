@@ -29,19 +29,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - browser: chromium
-            name: Chromium
-            workers: 8
-            shard: "1/1"
-          # WebKit on Linux needs the processor and takes twice as long: two jobs with half of the tests each
-          - browser: webkit
-            name: WebKit 1/2
-            workers: 4
-            shard: "1/2"
-          - browser: webkit
-            name: WebKit 2/2
-            workers: 4
-            shard: "2/2"
+          # each job sets itself up for about 50 s (Python, the system libraries of the browser): the tests are split
+          # so that no job takes much longer than that (WebKit on Linux needs the processor, Chromium mostly waits)
+          - { browser: chromium, name: Chromium 1/2, shard: "1/2", workers: 8 }
+          - { browser: chromium, name: Chromium 2/2, shard: "2/2", workers: 8 }
+          - { browser: webkit, name: WebKit 1/3, shard: "1/3", workers: 4 }
+          - { browser: webkit, name: WebKit 2/3, shard: "2/3", workers: 4 }
+          - { browser: webkit, name: WebKit 3/3, shard: "3/3", workers: 4 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
