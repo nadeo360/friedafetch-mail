@@ -306,6 +306,7 @@ class Insights:
         self.morning_sent: str | None = None  # the day of the last morning message about parcels
         self.live_offer_off = False  # the user does not want DHL's live status offered in the panel
         self.live_error: str | None = None  # "auth": DHL refused the key; "limited": too many requests today
+        self.live_checked: str | None = None  # when DHL last answered (the key works)
         self.weeks: dict[str, dict[str, Any]] = {}  # ISO week -> its numbers (for the trend lines)
         self._undo: dict[str, Any] | None = None  # the last dismissal or parcel correction, for "Undo" (memory only)
         self._last_uid: int | None = None
@@ -1275,6 +1276,7 @@ class Insights:
                 continue
             self.live_error = None
             checked = dt_util.now().isoformat(timespec="seconds")
+            self.live_checked = checked
             p["live"] = {"checked": checked, **({k: found.get(k) for k in ("text", "at")} if found else {})}
             changed = True
             at = dt_util.parse_datetime(str((found or {}).get("at") or ""))
@@ -1597,6 +1599,33 @@ class Insights:
             self._remember(before)
             await self._save()
         return parcel
+
+    def live_key_changed(self, options: dict[str, Any]) -> bool:
+        """The options changed only in DHL's key: taken over at once, without restarting the account (the panel
+        stays where it is). False when anything else changed: then the account starts again."""
+        old = {k: v for k, v in self.opts.items() if k != CONF_DHL_API_KEY}
+        new = {k: v for k, v in options.items() if k != CONF_DHL_API_KEY}
+        if old != new:
+            return False
+        if self.opts.get(CONF_DHL_API_KEY) != options.get(CONF_DHL_API_KEY):
+            self.opts[CONF_DHL_API_KEY] = options.get(CONF_DHL_API_KEY)
+            self.live_error = None
+            self._live_at = 0.0  # DHL is asked at the next look
+        return True
+
+    async def async_live_now(self, session: Any, check: str) -> None:
+        """Right after a key was saved: what the check said, and DHL asked for the open parcels now."""
+        await self.async_load()
+        now = dt_util.now().isoformat(timespec="seconds")
+        self.live_error = None if check == "ok" else check
+        if check == "ok":
+            self.live_checked = now
+        key = str(self.opts.get(CONF_DHL_API_KEY) or "").strip()
+        if check == "ok" and key:
+            async with self._lock:
+                self._live_at = time.time()
+                if await self._live(session, key):
+                    await self._save()
 
     async def async_live_offer_off(self) -> None:
         await self.async_load()
@@ -2234,6 +2263,10 @@ class Insights:
             "parcel_silent": list(self.parcel_silent),
             "parcel_shop_names": self._shop_names([*self.parcel_ignored, *self.parcel_silent]),
             "parcel_live": "on" if self.opts.get(CONF_DHL_API_KEY) else None,
+            # when DHL last answered: the panel shows that the key works
+            "parcel_live_checked": self.live_checked
+            or max((str((p.get("live") or {}).get("checked") or "") for p in self.packages), default="")
+            or None,
             # offer DHL's live status where it helps: open DHL parcels, no key yet, and not declined
             "parcel_live_offer": not self.opts.get(CONF_DHL_API_KEY)
             and not self.live_offer_off

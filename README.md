@@ -453,7 +453,9 @@ the mailbox, the activity and the contacts; nothing of it goes to an AI, and not
   (developer.dhl.com, “Shipment Tracking – Unified”): Frieda then asks DHL about every 30 minutes for the status of open
   DHL parcels – only their tracking numbers go to DHL. Assistants get the tool `icloud_parcels` (“when does my parcel
   come?”, “where do I pick it up?”). With open DHL parcels and no key yet, the parcel list offers the live status
-  (*Set up* with a link to the key, or *Not needed*).
+  (*Set up* with a link to the key, or *Not needed*). Saving a key asks DHL once whether it takes it: a refused key is
+  said right there and not kept; the account keeps running (no restart) and the panel stays where it is. Below the list
+  one line then says *DHL live status on · last asked 19:52* – or what went wrong – with *Change key*.
   **News on the phone:** with a notify service under *Options → Automation* (such as the Companion app), Frieda tells
   you when a parcel arrived and where it was left, when one is ready to pick up (with place, code and last day, button
   *Picked up*), about problems and when one is overdue (button *It came*). In the morning one message names everything

@@ -326,6 +326,7 @@ function insights(data, rows) {
     parcel_shop_names: { "tee.example": "Teeversand", "huellen.example": "Hüllenwerk", "shop.example": "Beispiel-Shop", "amazon.de": "Amazon.de", "ebay.com": "eBay", "lampen.example": "Lampenladen", "modehaus.example": "Modehaus" },
     parcel_live: null,
     parcel_live_error: null,
+    parcel_live_checked: null,
     parcel_live_offer: true,
     parcel_phone: true,
     parcel_carriers: [["dhl", "DHL"], ["dpd", "DPD"], ["hermes", "Hermes"], ["gls", "GLS"], ["ups", "UPS"], ["fedex", "FedEx"], ["post_at", "Österreichische Post"], ["amazon", "Amazon Logistics"]].map(([id, name]) => ({ id, name })),
@@ -782,9 +783,15 @@ export function install({ data, q }) {
       return fy;
     }
     if (m.type === "friedafetch_mail/insights/parcel_live") {
-      if (m.offer_off) fy.parcel_live_offer = false;
-      else Object.assign(fy, { parcel_live: "on", parcel_live_offer: false });
-      return m.offer_off ? fy : { saved: true };
+      if (m.offer_off) {
+        fy.parcel_live_offer = false;
+        return fy;
+      }
+      // like the backend: DHL is asked once with the key; a refused one ("falsch…" here) is not kept
+      await wait(300);
+      if (/^(falsch|wrong)/i.test(m.key)) return { ...fy, key_check: "auth" };
+      Object.assign(fy, { parcel_live: "on", parcel_live_offer: false, parcel_live_error: null, parcel_live_checked: new Date().toISOString() });
+      return { ...fy, key_check: "ok" };
     }
     if (m.type === "friedafetch_mail/insights/calendars") {
       return { calendars: [{ id: "home", name: "Zuhause", color: "#34c759" }, { id: "work", name: "Arbeit", color: "#007aff" }], default: null };

@@ -113,7 +113,8 @@
     "error": {
       "invalid_time": "Please enter a time as HH:MM, e.g. 07:30.",
       "ai_entity_required": "Choose an AI entity, or switch AI sorting off.",
-      "ai_entity_invalid": "This AI entity does not exist (any more)."
+      "ai_entity_invalid": "This AI entity does not exist (any more).",
+      "dhl_key_refused": "DHL refused this key. Please check it at developer.dhl.com (an app with \"Shipment Tracking – Unified\") – or leave the field empty."
     }
   },
   "entity": {

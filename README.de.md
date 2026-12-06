@@ -489,7 +489,10 @@ Aktivität und den Kontakten ermittelt; davon geht nichts an eine KI, und ohne d
   eintragen (developer.dhl.com, „Shipment Tracking – Unified“): Frieda fragt dann etwa alle 30 Minuten bei DHL nach dem
   Status offener DHL-Pakete – nur deren Sendungsnummern gehen an DHL. Assistenten bekommen das Werkzeug
   `icloud_parcels` („Wann kommt mein Paket?“, „Wo hole ich es ab?“). Gibt es offene DHL-Pakete und noch keinen
-  Schlüssel, bietet die Paketliste den Live-Status an (*Einrichten* mit Link zum Schlüssel oder *Nicht nötig*).
+  Schlüssel, bietet die Paketliste den Live-Status an (*Einrichten* mit Link zum Schlüssel oder *Nicht nötig*). Beim
+  Speichern fragt Frieda DHL einmal, ob es den Schlüssel annimmt: Ein abgelehnter wird gleich dort genannt und nicht
+  behalten; das Konto läuft weiter (kein Neustart), und das Panel bleibt, wo es ist. Unter der Liste sagt dann eine
+  Zeile *DHL-Live-Status an · zuletzt abgefragt 19:52* – oder was nicht klappt – mit *Schlüssel ändern*.
   **Hinweise aufs Handy:** Mit einem Benachrichtigungsdienst unter *Optionen → Automatik* (etwa die Companion-App)
   meldet Frieda, wenn ein Paket angekommen ist und wo es liegt, wenn es zum Abholen bereitliegt (mit Ort, Code und
   Frist, Knopf *Abgeholt*), bei Problemen und wenn es überfällig ist (Knopf *Ist angekommen*). Morgens kommt eine

@@ -113,7 +113,8 @@
     "error": {
       "invalid_time": "Bitte eine Uhrzeit im Format HH:MM eingeben, z. B. 07:30.",
       "ai_entity_required": "Wähle eine KI-Entität oder schalte die KI-Sortierung aus.",
-      "ai_entity_invalid": "Diese KI-Entität gibt es nicht (mehr)."
+      "ai_entity_invalid": "Diese KI-Entität gibt es nicht (mehr).",
+      "dhl_key_refused": "DHL hat diesen Schlüssel abgelehnt. Bitte prüfe ihn auf developer.dhl.com (App mit „Shipment Tracking – Unified“) – oder lass das Feld leer."
     }
   },
   "entity": {

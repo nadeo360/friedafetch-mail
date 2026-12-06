@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from typing import Any
@@ -600,7 +601,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    insights = getattr(getattr(entry, "runtime_data", None), "insights", None)
+    if insights is not None and insights.live_key_changed(dict(entry.options)):
+        return  # only DHL's key changed: taken over without a restart
     hass.config_entries.async_schedule_reload(entry.entry_id)
+
+
+PANEL_GRACE = 20  # seconds a reloading account has to come back before its panel goes
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> bool:
@@ -608,7 +615,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: PostfachConfigEntry) ->
 
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if not [e for e in hass.config_entries.async_loaded_entries(DOMAIN) if e.entry_id != entry.entry_id]:
-        async_remove_frontend(hass)
+        # not at once: an options change reloads the account, and a panel taken away sends whoever has it open to
+        # the start page. It goes only when no account came back in the meantime.
+        async def _gone() -> None:
+            await asyncio.sleep(PANEL_GRACE)
+            if not hass.config_entries.async_loaded_entries(DOMAIN):
+                async_remove_frontend(hass)
+
+        hass.async_create_background_task(_gone(), "frieda_postfach_panel_grace")
     return unloaded
 
 

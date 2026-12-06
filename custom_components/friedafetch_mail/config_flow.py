@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
     EntitySelector,
@@ -24,6 +25,7 @@ from homeassistant.helpers.selector import (
     TimeSelector,
 )
 
+from . import tracking
 from .const import (
     AI_MODES,
     CONF_ACCOUNT,
@@ -216,14 +218,23 @@ class FriedaPostfachOptionsFlow(OptionsFlow):
 
     async def async_step_parcels(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Parcels: the calendar, and DHL's live status with the user's own key (opt-in)."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            user_input[CONF_DHL_API_KEY] = str(user_input.get(CONF_DHL_API_KEY) or "").strip()
+            user_input[CONF_DHL_API_KEY] = key = str(user_input.get(CONF_DHL_API_KEY) or "").strip()
             # emptied fields are left out of the form's answer: they must clear the option, not keep it
             user_input[CONF_PARCEL_MORNING] = str(user_input.get(CONF_PARCEL_MORNING) or "")[:5]
             user_input[CONF_PARCEL_PERSON] = str(user_input.get(CONF_PARCEL_PERSON) or "")
-            return self.async_create_entry(data={**self.config_entry.options, **user_input})
+            # a new key is tried once at DHL: a refused one is not kept (unreachable or limited: kept, shown later)
+            if (
+                key
+                and key != self.config_entry.options.get(CONF_DHL_API_KEY)
+                and await tracking.async_check_dhl_key(async_get_clientsession(self.hass), key) == "auth"
+            ):
+                errors[CONF_DHL_API_KEY] = "dhl_key_refused"
+            else:
+                return self.async_create_entry(data={**self.config_entry.options, **user_input})
         vol = _vol()
-        opts = dict(self.config_entry.options)
+        opts = {**self.config_entry.options, **(user_input or {})}
         schema = vol.Schema(
             {
                 vol.Required(
@@ -244,7 +255,7 @@ class FriedaPostfachOptionsFlow(OptionsFlow):
                 ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             }
         )
-        return self.async_show_form(step_id="parcels", data_schema=schema)
+        return self.async_show_form(step_id="parcels", data_schema=schema, errors=errors)
 
     async def async_step_ai(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """AI sorting: off by default; needs the switch AND a chosen ai_task entity."""

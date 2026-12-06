@@ -720,6 +720,14 @@ export const STYLE = `
   .fy-offer .actionsbar { margin: 0; }
   .fy-offer.short { align-items: center; flex-wrap: wrap; padding: 10px 12px; }
   .fy-offer.short > div { flex: 1 1 220px; gap: 2px; }
+  .fy-live { align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; color: var(--secondary-text-color); }
+  .fy-live > span { flex: 1 1 220px; min-width: 0; }
+  .fy-live strong { font-weight: 600; color: var(--primary-text-color); }
+  .fy-live > ha-icon { color: var(--frieda-text-ok, var(--success-color, #43a047)); margin-top: 0; }
+  .fy-live.bad > ha-icon { color: var(--error-color, #db4437); }
+  .fy-key-error { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 13px; color: var(--error-color, #db4437); --mdc-icon-size: 16px; }
+  .fy-key-error ha-icon { flex: none; margin-top: 1px; }
+  .fy-offer input[aria-invalid="true"] { border-color: var(--error-color, #db4437); }
   .fy-except { margin: 14px 0 0; border-top: 1px solid var(--divider-color, #e0e0e0); padding-top: 6px; }
   .fy-except-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin: 0; padding: 0 6px; border: 0; border-radius: 10px; background: none; color: var(--secondary-text-color); font: inherit; font-size: 13px; text-align: left; cursor: pointer; --mdc-icon-size: 18px; }
   .fy-except-head:hover { background: color-mix(in srgb, var(--primary-text-color) 4%, transparent); }

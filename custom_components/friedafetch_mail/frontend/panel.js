@@ -3796,7 +3796,7 @@ class FriedaPostfachPanel extends HTMLElement {
       .map((g) => `<h3 class="fy-group"><span>${esc(t.fyGroup[g])}</span><span class="n">${groups[g].length}</span></h3><div class="ai-cats">${groups[g].map((p) => row(p, g)).join("")}</div>`)
       .join("");
     const open = (fy.parcels || []).filter((p) => !["delivered", "ordered", "return_started", "return_received", "refunded"].includes(p.status)).length;
-    const live = fy.parcel_live_error && t.fyLiveError[fy.parcel_live_error] ? `<div class="subbar"><span class="muted">${ico("alert-circle-outline")} ${esc(t.fyLiveError[fy.parcel_live_error])}</span></div>` : "";
+    const live = this._parcelLiveStatus(fy);
     const except = this._parcelExceptions(fy);
     const phone = fy.parcel_phone === false && (fy.parcels || []).length ? `<p class="muted fy-foot">${ico("cellphone-message")}<span>${esc(t.fyPhoneOff)}</span></p>` : "";
     return `<div class="card"><div class="chead"><h2>${esc(t.fyParcels)}</h2>${open ? `<span class="badge">${open}</span>` : ""}<span class="grow"></span>
@@ -3839,19 +3839,38 @@ class FriedaPostfachPanel extends HTMLElement {
       <div class="actionsbar"><button class="primary small" data-action="fy-parcel-add" ${this._s.busy ? "disabled" : ""}>${esc(t.fyAddOk)}</button></div></div>`;
   }
 
+  // With a key: one quiet line that says the key works (when DHL last answered) or what went wrong, and how to change it
+  _parcelLiveStatus(fy) {
+    const t = this.t;
+    if (!fy.parcel_live || this._s.fyOffer) return "";
+    const change = `<button class="link small" data-action="fy-live-setup">${esc(t.fyKeyChange)}</button>`;
+    const err = fy.parcel_live_error && t.fyLiveError[fy.parcel_live_error];
+    if (err) return `<p class="fy-foot fy-live bad">${ico("alert-circle-outline")}<span>${esc(err)}</span>${change}</p>`;
+    const at = fy.parcel_live_checked ? parseTime(fy.parcel_live_checked) : null;
+    let when = t.fyLiveWaiting;
+    if (at) {
+      const lang = this._lang();
+      const clock = at.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+      const today = new Date().toDateString() === at.toDateString();
+      when = fmt(t.fyLiveChecked, today ? clock : `${at.toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "numeric" })} ${clock}`);
+    }
+    return `<p class="fy-foot fy-live">${ico("radar")}<span><strong>${esc(t.fyLiveOn)}</strong> · ${esc(when)}</span>${change}</p>`;
+  }
+
   // DHL's live status, offered where it helps: open DHL parcels and no key yet
   _parcelOffer(fy) {
     const t = this.t;
-    if (!fy.parcel_live_offer) return "";
+    if (!fy.parcel_live_offer && !this._s.fyOffer) return "";
+    const refused = this._s.fyKeyError ? `<p class="fy-key-error" role="alert">${ico("alert-circle-outline")}<span>${esc(t.fyKeyRefused)}</span></p>` : "";
     if (!this._s.fyOffer) {
       return `<div class="fy-offer short">${ico("radar")}<div><strong>${esc(t.fyOfferTitle)}</strong><p class="muted">${esc(t.fyOfferShort)}</p></div>
         <span class="fy-quiet-acts"><button class="secondary small" data-action="fy-live-setup">${esc(t.fyOfferSetup)}</button><button class="link small" data-action="fy-live-off">${esc(t.fyOfferNo)}</button></span></div>`;
     }
     return `<div class="fy-offer">${ico("radar")}<div><strong>${esc(t.fyOfferTitle)}</strong><p class="muted">${esc(t.fyOfferText)}</p>
-      <label class="fy-merge"><span>${esc(t.fyOfferKey)}</span><input id="fy-dhl-key" type="password" autocomplete="off" spellcheck="false">
-        <button class="secondary small" data-action="fy-live-key" ${this._s.busy ? "disabled" : ""}>${esc(t.fyOfferSave)}</button></label>
+      <label class="fy-merge"><span>${esc(t.fyOfferKey)}</span><input id="fy-dhl-key" type="password" autocomplete="off" spellcheck="false" aria-invalid="${!!this._s.fyKeyError}">
+        <button class="secondary small" data-action="fy-live-key" ${this._s.busy ? "disabled" : ""}>${esc(this._s.busy === "dhl-key" ? t.fyKeyChecking : fy.parcel_live ? t.fyKeySave : t.fyOfferSave)}</button></label>${refused}
       <div class="actionsbar"><button class="link small ib" data-action="fy-track" data-url="https://developer.dhl.com/api-reference/shipment-tracking">${ico("open-in-new")}${esc(t.fyOfferGet)}</button>
-        <button class="link small" data-action="fy-live-off">${esc(t.fyOfferNo)}</button></div></div></div>`;
+        ${fy.parcel_live ? `<button class="link small" data-action="fy-live-cancel">${esc(t.cancel)}</button>` : `<button class="link small" data-action="fy-live-off">${esc(t.fyOfferNo)}</button>`}</div></div></div>`;
   }
 
   // No news for longer than expected: some shops never write when a parcel arrived. Frieda asks (and learns the shop);
@@ -4498,21 +4517,45 @@ class FriedaPostfachPanel extends HTMLElement {
             this._s.fyAdd = false;
           }, this.t.fyDone_add);
         },
-        "fy-live-key": () => {
-          const key = (this.shadowRoot.getElementById("fy-dhl-key")?.value || "").trim();
-          if (!key) return this.shadowRoot.getElementById("fy-dhl-key")?.focus();
-          // the options change restarts the account: the tab is read again when it is back
-          return this._call(async () => {
-            await this._ws({ type: "friedafetch_mail/insights/parcel_live", entry_id: this._s.entryId, key });
-            Object.assign(this._s.insights, { parcel_live_offer: false, parcel_live: "on" });
-            W.announce(this.shadowRoot, this.t.fyOfferSaved, 0);
-            setTimeout(() => this._loadInsights().then(() => this._render()).catch(() => {}), 6000);
-          });
+        "fy-live-key": async () => {
+          const field = this.shadowRoot.getElementById("fy-dhl-key");
+          const key = (field?.value || "").trim();
+          if (!key) return field?.focus();
+          // DHL is asked once with the key; a refused one is not kept and the field stays open. Only the key changes,
+          // so the account keeps running and the panel stays where it is.
+          this._s.busy = "dhl-key";
+          this._s.fyKeyError = false;
+          this._render();
+          let res = null;
+          try {
+            res = await this._ws({ type: "friedafetch_mail/insights/parcel_live", entry_id: this._s.entryId, key });
+          } catch (err) {
+            this._s.error = String(err?.message || err);
+          }
+          this._s.busy = false;
+          if (res?.key_check === "auth") {
+            this._s.fyKeyError = true;
+            this._render();
+            this.shadowRoot.getElementById("fy-dhl-key")?.focus();
+            return;
+          }
+          if (res?.week) {
+            this._s.insights = res;
+            this._s.fyOffer = false;
+            W.announce(this.shadowRoot, res.key_check === "ok" ? this.t.fyKeyOk : this.t.fyKeyKept, 0);
+          }
+          this._render();
         },
         "fy-live-setup": () => {
           this._s.fyOffer = true;
+          this._s.fyKeyError = false;
           this._render();
           this.shadowRoot.getElementById("fy-dhl-key")?.focus();
+        },
+        "fy-live-cancel": () => {
+          this._s.fyOffer = false;
+          this._s.fyKeyError = false;
+          this._render();
         },
         "fy-live-off": () => this._fyCall({ type: "friedafetch_mail/insights/parcel_live", offer_off: true }),
         "fy-parcel-split": () =>

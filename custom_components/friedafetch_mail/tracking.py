@@ -26,6 +26,20 @@ class TrackingError(Exception):
         self.limited = limited
 
 
+# a number of DHL's shape that was never sent: to a valid key DHL answers "not found", to a refused one 401
+PROBE = "00340434161094000000"
+
+
+async def async_check_dhl_key(session: aiohttp.ClientSession, key: str) -> str:
+    """Whether DHL takes the key: "ok", "auth" (refused), "limited" (taken, but no requests left now) or "failed"
+    (DHL not reachable: the key is unknown yet)."""
+    try:
+        await async_dhl(session, key, PROBE)
+    except TrackingError as err:
+        return "auth" if err.auth else "limited" if err.limited else "failed"
+    return "ok"
+
+
 def status_of(code: str, words: str) -> str | None:
     """DHL's status code and words as a parcel status of Frieda's."""
     words = words.lower()

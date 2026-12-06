@@ -330,6 +330,7 @@
    "str"
   ],
   "parcel_live": "null",
+  "parcel_live_checked": "null",
   "parcel_live_error": "null",
   "parcel_live_offer": "bool",
   "parcel_phone": "bool",
@@ -532,6 +533,7 @@
    "str"
   ],
   "parcel_live": "null",
+  "parcel_live_checked": "null",
   "parcel_live_error": "null",
   "parcel_live_offer": "bool",
   "parcel_phone": "bool",
@@ -704,6 +706,7 @@
    "str"
   ],
   "parcel_live": "null",
+  "parcel_live_checked": "null",
   "parcel_live_error": "null",
   "parcel_live_offer": "bool",
   "parcel_phone": "bool",

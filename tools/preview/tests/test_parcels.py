@@ -161,11 +161,41 @@ def test_dhl_live_status_is_offered_and_can_be_declined(open_panel) -> None:
     assert panel.count("#fy-dhl-key") == 0  # short at first
     panel.click('[data-action="fy-live-setup"]', 300)
     assert panel.js("return root.getElementById('fy-dhl-key').type;") == "password"
+    # a refused key: said right there, the field stays open, the tab stays
+    panel.js(
+        "root.getElementById('fy-dhl-key').value = 'falscher-key-123';"
+        "root.querySelector('[data-action=\"fy-live-key\"]').click(); await wait(80);"
+    )
+    assert panel.text('[data-action="fy-live-key"]') == "Wird geprüft …"
+    panel.page.wait_for_timeout(500)
+    assert panel.text(".fy-key-error span").startswith("DHL hat diesen Schlüssel abgelehnt")
+    assert panel.js("return root.getElementById('fy-dhl-key').getAttribute('aria-invalid');") == "true"
+    assert panel.js("return el._s.insights.parcel_live;") is None
+    # a good one: the offer goes, one line says the live status is on and when DHL last answered
     panel.js(
         "root.getElementById('fy-dhl-key').value = 'example-key-123';"
-        "root.querySelector('[data-action=\"fy-live-key\"]').click(); await wait(400);"
+        "root.querySelector('[data-action=\"fy-live-key\"]').click(); await wait(600);"
     )
     assert panel.count(".fy-offer") == 0 and panel.js("return el._s.insights.parcel_live;") == "on"
+    assert panel.js("return el._s.tab;") == "foryou"
+    assert panel.text(".fy-live strong") == "DHL-Live-Status an"
+    assert "zuletzt abgefragt" in panel.text(".fy-live > span")
+    # the key can be changed (and the change cancelled)
+    panel.click('.fy-live [data-action="fy-live-setup"]', 300)
+    assert panel.count("#fy-dhl-key") == 1 and panel.count(".fy-live") == 0
+    assert panel.text('[data-action="fy-live-key"]') == "Speichern"
+    panel.click('[data-action="fy-live-cancel"]', 300)
+    assert panel.count("#fy-dhl-key") == 0 and panel.count(".fy-live") == 1
+
+
+def test_the_live_status_says_what_went_wrong(open_panel) -> None:
+    panel = open_panel("postfach", "tab=foryou")
+    _foryou(panel)
+    panel.js(
+        "Object.assign(el._s.insights, { parcel_live: 'on', parcel_live_offer: false, parcel_live_error: 'auth' }); el._render(); await wait(200);"
+    )
+    assert panel.text(".fy-live.bad > span") == "DHL-Live-Status: DHL lehnt den Schlüssel ab."
+    assert panel.count('.fy-live.bad [data-action="fy-live-setup"]') == 1
 
 
 def test_declining_the_offer(open_panel) -> None:

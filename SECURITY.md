@@ -49,7 +49,8 @@ Frieda Postfach extends a Frieda account and inherits its security model
 - **Undo tokens** carry 256 bits of randomness and are used once.
 - **Parcels stay local unless you add a DHL key:** parcels are read from mails with patterns, without AI. Only with
   your own DHL API key (*Options → Parcels*) do the tracking numbers of open DHL parcels go to DHL's tracking API –
-  nothing else, at most 8 every 30 minutes. *Ask the shop* opens a draft in your mail app; Frieda sends nothing. The
+  nothing else, at most 8 every 30 minutes. When a key is saved, DHL is asked once with a test number that was never
+  sent (to see whether DHL takes the key); a refused key is not kept. *Ask the shop* opens a draft in your mail app; Frieda sends nothing. The
   pick-up code is shown in the panel and – only with parcel news switched on – in the notification to your own notify
   service (so it can be shown at the counter); never in sensor attributes, events or the assistant's tool. The key
   can also be entered in the panel; it is stored in the options like there and never sent back to the panel. Parcel
@@ -135,7 +136,9 @@ Frieda Postfach erweitert ein Frieda-Konto und übernimmt dessen Sicherheitsmode
 - **Rückgängig-Token** tragen 256 Bit Zufall und gelten nur einmal.
 - **Pakete bleiben lokal, außer du trägst einen DHL-Schlüssel ein:** Pakete werden mit Mustern aus Mails gelesen,
   ohne KI. Nur mit deinem eigenen DHL-API-Schlüssel (*Optionen → Pakete*) gehen die Sendungsnummern offener DHL-Pakete
-  an die Tracking-API von DHL – sonst nichts, höchstens 8 alle 30 Minuten. *Shop fragen* öffnet einen Entwurf in deinem
+  an die Tracking-API von DHL – sonst nichts, höchstens 8 alle 30 Minuten. Beim Speichern eines Schlüssels fragt Frieda
+  DHL einmal mit einer nie verschickten Testnummer (ob DHL den Schlüssel annimmt); ein abgelehnter wird nicht behalten.
+  *Shop fragen* öffnet einen Entwurf in deinem
   Mailprogramm; Frieda sendet nichts. Der Abholcode erscheint im Panel und – nur mit eingeschalteten Paket-Hinweisen –
   in der Benachrichtigung an deinen eigenen Benachrichtigungsdienst (zum Vorzeigen am Schalter); nie in
   Sensor-Attributen, Ereignissen oder im Werkzeug für Assistenten. Den Schlüssel kannst du auch im Panel eintragen; er

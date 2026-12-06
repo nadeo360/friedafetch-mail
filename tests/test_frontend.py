@@ -1,5 +1,6 @@
 """Panel and websocket API of Frieda Postfach."""
 
+import asyncio
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.components import frontend
@@ -10,7 +11,8 @@ from .conftest import setup_core, setup_postfach
 MAILBOXES = [{"name": "INBOX", "special_use": None}, {"name": "Archive", "special_use": None}]
 
 
-async def test_panel_registered_and_removed(hass: HomeAssistant) -> None:
+async def test_panel_registered_and_removed(hass: HomeAssistant, monkeypatch) -> None:
+    monkeypatch.setattr("custom_components.friedafetch_mail.PANEL_GRACE", 0.05)
     core = await setup_core(hass)
     entry = await setup_postfach(hass, core)
     panels = hass.data[frontend.DATA_PANELS]
@@ -20,7 +22,15 @@ async def test_panel_registered_and_removed(hass: HomeAssistant) -> None:
         u for u in hass.data[frontend.DATA_EXTRA_MODULE_URL].urls if u.startswith("/friedafetch_mail_static/card.js")
     ]
     assert len(cards) == 1  # the dashboard card, on every dashboard
+    # a reload (an options change) keeps the panel: whoever has it open stays there
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await asyncio.sleep(0.1)
+    await hass.async_block_till_done()
+    assert "frieda-postfach" in hass.data[frontend.DATA_PANELS]
     assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert "frieda-postfach" in hass.data[frontend.DATA_PANELS]  # not at once: it might come back
+    await asyncio.sleep(0.1)
     await hass.async_block_till_done()
     assert "frieda-postfach" not in hass.data[frontend.DATA_PANELS]
     assert not [u for u in hass.data[frontend.DATA_EXTRA_MODULE_URL].urls if "card.js" in u]

@@ -11,6 +11,7 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util.hass_dict import HassKey
 
@@ -30,6 +31,7 @@ from custom_components.friedafetch.guard import PolicyError
 from custom_components.friedafetch.mail import MailError
 from custom_components.friedafetch.schema import vol
 
+from . import tracking
 from .actions import ACTIONS, ActionError, async_act
 from .activity import summarize
 from .ai import AiSortError
@@ -1345,6 +1347,13 @@ async def ws_insights_parcel_live(
     key = str(msg.get("key") or "").strip()
     if not key:
         raise ActionError("Which key?")
-    # the options change reloads the account; the panel reads the tab again afterwards
+    session = async_get_clientsession(hass)
+    check = await tracking.async_check_dhl_key(session, key)
+    if check == "auth":
+        # a refused key is not kept: the panel says so and the field stays open
+        connection.send_result(msg["id"], {**await insights.async_get(), "key_check": check})
+        return
+    # only the key changes: the account takes it over without a restart (see the update listener)
     hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_DHL_API_KEY: key})
-    connection.send_result(msg["id"], {"saved": True})
+    await insights.async_live_now(session, check)
+    connection.send_result(msg["id"], {**await insights.async_get(), "key_check": check})
