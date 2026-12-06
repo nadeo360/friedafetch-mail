@@ -77,6 +77,9 @@ CONF_AI_EVENTS = "ai_events"  # the AI names dates it reads in a mail: proposals
 CONF_EVENTS_CALENDAR = "events_calendar"  # calendar for entries from the notification (empty = the first)
 CONF_FOLLOWUP_DAYS = "followup_days"  # sent mail without an answer after these days (0 = off)
 CONF_WEEKLY_DAY = "weekly_day"  # weekly review on this day (mon … sun, empty = off)
+CONF_DHL_API_KEY = "dhl_api_key"  # the user's own key for DHL's tracking API (empty = only the mails)
+CONF_PARCEL_CALENDAR = "parcel_calendar"  # the calendar "Parcels" (expected days, last day to pick up)
+DEFAULT_PARCEL_CALENDAR = True
 VIP_ALL_CONTACTS = "*"
 DEFAULT_VIP_NOTIFY = True
 DEFAULT_AI_EVENTS = True

@@ -308,17 +308,52 @@ class MailForYou(ForYouTool):
                 for n in data["subscriptions"]
                 if n.get("never_opened") and not n.get("unsubscribed")
             ],
-            "parcels": [
-                {
-                    **{k: p[k] for k in ("carrier", "number", "shop", "status", "eta", "window", "url")},
-                    "items": [i["name"] for i in p["items"]],
-                }
-                for p in data["parcels"]
-            ],
+            "parcels": [parcel_answer(p) for p in data["parcels"]],
             "week": {k: v for k, v in data["week"].items() if k != "trend"},  # the panel's trend lines stay there
             "checked": data.get("followups_checked"),
             "content_notice": UNTRUSTED_NOTICE,
         }
+
+
+def parcel_answer(p: dict[str, Any]) -> dict[str, Any]:
+    """A parcel for an assistant: what it is, where it is, when it comes (the pick-up code stays in the panel)."""
+    place = p.get("place") or None
+    return {
+        **{k: p.get(k) for k in ("kind", "carrier", "number", "shop", "status", "eta", "window", "url")},
+        "expected_estimate": p.get("eta_guess"),  # learned from earlier deliveries, when the mails name no day
+        "days_late": p.get("late"),
+        "place": {k: v for k, v in place.items() if k != "code"} if place else None,
+        "items": [i["name"] for i in p.get("items") or []],
+        "no_news_days": p.get("quiet"),
+    }
+
+
+class Parcels(ForYouTool):
+    name = "icloud_parcels"
+    feature = "mail"
+    description = (
+        "The user's parcels and returns, read locally from shipping mails by Frieda Postfach: shop, carrier, "
+        "tracking number, status (ordered, in_transit, out_for_delivery, pickup, problem, delivered, "
+        "return_started, return_received, refunded), expected day and time window (or a learned estimate), days "
+        "late, where it is or was left (pick-up place with address and last day; drop-off spot, mailbox, "
+        "neighbour) and what is in it. Use it for questions like 'when does my parcel come?', 'where do I pick it "
+        "up?', 'is anything late?' or 'did the shop get my return?'. Optional filter by shop or carrier name."
+    )
+    parameters = vol.Schema(
+        {
+            vol.Optional("shop", description="Only parcels whose shop or carrier contains this text"): str,
+            vol.Optional("open_only", description="Leave out delivered parcels and refunded returns"): bool,
+        }
+    )
+
+    async def run(self, hass, args):
+        listed = self.insights.parcels()
+        wanted = str(args.get("shop") or "").strip().lower()
+        if wanted:
+            listed = [p for p in listed if wanted in f"{p.get('shop') or ''} {p.get('carrier') or ''}".lower()]
+        if args.get("open_only"):
+            listed = [p for p in listed if p.get("status") not in ("delivered", "refunded")]
+        return {"parcels": [parcel_answer(p) for p in listed], "content_notice": UNTRUSTED_NOTICE}
 
 
 class AddProposedEvent(ForYouTool):
@@ -370,5 +405,6 @@ TOOL_CLASSES: list[type[ICloudTool]] = [
     RunRules,
     DailyOverview,
     MailForYou,
+    Parcels,
     AddProposedEvent,
 ]

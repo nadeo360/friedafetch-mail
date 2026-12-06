@@ -25,7 +25,10 @@ from typing import Any
 # 4: order confirmations and the items in a parcel
 # 5: Deutsche Post's international numbers (LX…DE), "Abstellung erfolgt" is delivered, order numbers after a comma
 # 6: ordered items found in shipping mails word by word (non-breaking spaces, line breaks)
-PARSER = 6
+# 7: drop-off spot, mailbox, neighbour and "nicht geklappt"; where to pick a parcel up (place, code, deadline);
+#    returns and refunds; GO!, FedEx, TNT, Post AT/CH, Liefery; one number across carriers (a hand-over); time
+#    windows without "Uhr"; the shop a carrier names in its subject; status words read without link lists
+PARSER = 7
 
 # carrier id: (name, sender domains, number patterns, tracking link with {n})
 CARRIERS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...], str]] = {
@@ -33,7 +36,14 @@ CARRIERS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...], str]] = {
         "DHL",
         ("dhl.de", "dhl.com", "deutschepost.de", "dhl.net"),
         # JJD…, 00340…, 12 or 20 digits (DHL Paket), 10 digits (a DHL Express waybill)
-        (r"\bJJD\d{18,20}\b", r"\b00340\d{15}\b", r"\b[A-Z]{2}\d{9}DE\b", r"\b\d{12}\b", r"\b\d{20}\b", r"\b\d{10}\b"),
+        (
+            r"\bJJ[A-Z]{1,3}\d{16,20}\b",
+            r"\b00340\d{15}\b",
+            r"\b[A-Z]{2}\d{9}DE\b",
+            r"\b\d{12}\b",
+            r"\b\d{20}\b",
+            r"\b\d{10}\b",
+        ),
         "https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode={n}",
     ),
     "dpd": (
@@ -55,6 +65,33 @@ CARRIERS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...], str]] = {
         "https://gls-group.com/DE/de/paketverfolgung?match={n}",
     ),
     "ups": ("UPS", ("ups.com",), (r"\b1Z[0-9A-Z]{16}\b",), "https://www.ups.com/track?tracknum={n}"),
+    "fedex": ("FedEx", ("fedex.com",), (r"\b\d{12}\b", r"\b\d{15}\b"), "https://www.fedex.com/fedextrack/?trknbr={n}"),
+    "tnt": (
+        "TNT",
+        ("tnt.com",),
+        (r"\bGE\d{9}[A-Z]{2}\b", r"\b\d{9}\b"),
+        "https://www.tnt.com/express/de_de/site/shipping-tools/tracking.html?searchType=con&cons={n}",
+    ),
+    "go": (
+        "GO! Express",
+        ("general-overnight.com", "go-express.com"),
+        (r"\b\d{9,12}\b",),
+        "https://www.general-overnight.com/deu_de/sendungsverfolgung.html?reference={n}",
+    ),
+    "post_at": (
+        "Österreichische Post",
+        ("post.at",),
+        # JJATA… (handed to DHL in Germany), RR123456789AT, 22 digits
+        (r"\bJJ[A-Z]{1,3}\d{16,20}\b", r"\b[A-Z]{2}\d{9}AT\b", r"\b\d{22}\b"),
+        "https://www.post.at/s/sendungsdetails?snr={n}",
+    ),
+    "post_ch": (
+        "Die Post (CH)",
+        ("post.ch", "swisspost.ch"),
+        (r"\b99\.\d{2}\.\d{6}\.\d{8}\b", r"\b[A-Z]{2}\d{9}CH\b", r"\b\d{18}\b"),
+        "https://service.post.ch/ekp-web/ui/entry/search/{n}",
+    ),
+    "liefery": ("Liefery", ("liefery.com",), (), ""),
     # Amazon's own delivery: only by its number (mails from amazon.de are the shop, not the carrier)
     "amazon": ("Amazon Logistics", (), (r"\bTBA\d{12}\b",), ""),
 }
@@ -65,6 +102,12 @@ _NAMED = {
     "hermes": r"\bHermes\b",
     "gls": r"\bGLS\b",
     "ups": r"\bUPS\b",
+    "fedex": r"\bFedEx\b",
+    "tnt": r"\bTNT\b",
+    "go": r"\bGO! ?Express\b|General Overnight",
+    "post_at": r"Österreichische Post|\bpost\.at\b|\b[A-Z]{2}\d{9}AT\b",
+    "post_ch": r"Schweizerische Post|Swiss ?Post|\bpost\.ch\b|\b[A-Z]{2}\d{9}CH\b",
+    "liefery": r"\bLiefery\b",
     "amazon": r"Amazon Logistics|\bTBA\d{12}\b",
 }
 _NUMBER_WORDS = re.compile(
@@ -105,24 +148,85 @@ CANDIDATE = re.compile(
 # "zugestellt")
 STATUS = (
     (
+        "problem",
+        r"nicht geklappt|nicht zugestellt|konnte(?:\s+\S+){0,4}\s+nicht\s+(?:zugestellt|geliefert)|"
+        r"zustellung nicht möglich|zustellversuch|verzögert|verspätet|delayed|could not be delivered|"
+        r"delivery attempt|unable to deliver",
+    ),
+    (
         "out_for_delivery",
         r"heute zugestellt werden|wird heute (zugestellt|geliefert)|kommt heute|in zustellung|zustellfahrzeug|"
         r"heute zwischen|out for delivery|arriving today|delivered today|on (its|the) way to you today",
     ),
-    ("pickup", r"abholbereit|zur abholung|abholen|packstation|paketshop|filiale|ready for pick-?up|pick it up"),
+    # on its way to a pick-up place: still on its way
+    (
+        "in_transit",
+        r"(?:auf dem weg|unterwegs)\s+(?:in|zu|zur|zum)\s+(?:eine[rm]?\s+|die\s+|der\s+|ihre[rm]?\s+)?"
+        r"(?:filiale|packstation|paketshop|abholstation|postfiliale)",
+    ),
+    (
+        "pickup",
+        r"abholbereit|zur abholung|bereit zur abholung|abholen|packstation|paketshop|filiale|abholstation|"
+        r"ready for pick-?up|pick it up|parcel locker",
+    ),
     (
         "delivered",
         r"zugestellt|geliefert(?! werden)|ausgeliefert|wurde abgeholt|abstellung\b.{0,40}\berfolgt|wurde abgestellt|"
-        r"delivered|has been picked up",
+        r"ablageort|abstellort|im briefkasten|beim nachbarn|bei (?:ihrem|deinem|einem) nachbarn|"
+        r"(?:sendung|paket) ist angekommen|ist bei (?:ihnen|dir) angekommen|delivered|has been picked up|"
+        r"left (?:at|with)|has arrived",
     ),
-    ("problem", r"nicht zugestellt|zustellung nicht möglich|verzögert|verspätet|delayed|could not be delivered"),
     (
         "in_transit",
         r"versandt|versendet|verschickt|versandbestätigung|versandbenachrichtigung|unterwegs|übergeben|auf dem weg|"
-        r"shipped|shipping confirmation|on (its|the) way|dispatched|"
+        r"in verteilung|zum transport|shipped|shipping confirmation|on (its|the) way|dispatched|"
         r"in transit|has left",
     ),
 )
+# a return and its refund, by the subject only (order mails carry the right of withdrawal, with "Erstattung")
+RETURN = (
+    ("refunded", r"erstattung|rückerstattung|gutschrift|erstattet|refund|money back"),
+    (
+        "return_received",
+        r"(?:rücksendung|retoure|rückgabe|rücksende\w*|return)\b.{0,50}\b(?:erhalten|eingegangen|angekommen|"
+        r"eingetroffen|bearbeitet|received|processed)",
+    ),
+    (
+        "return_started",
+        r"rücksendung|retoure|rückgabe|rücksendeetikett|retourenschein|retourenlabel|return label|your return|"
+        r"return (?:request|started|created)",
+    ),
+)
+RETURN_STATUSES = tuple(status for status, _ in RETURN)
+_BACK_TO_SENDER = re.compile(
+    r"(?:rücksendung|zurück|retour)\w*\s+(?:an|zum)\s+(?:den\s+)?absender|return(?:ed)? to sender", re.I
+)
+# where a delivered parcel was left
+_PLACE = (
+    ("neighbor", r"nachbar|neighbou?r"),
+    ("mailbox", r"briefkasten|mailbox|letterbox"),
+    ("doorstep", r"ablageort|abstellort|abgestellt|abstellung|wunschort|haustür|terrasse|garage|left at"),
+)
+_PICKUP_PLACE = re.compile(
+    r"\b(Packstation|Postfiliale|Filiale|Paketshop|PaketShop|Abholstation|Pick-?up(?:\s+Point)?|Parcel\s+locker)"
+    r"(?:\s+(?:Nr\.?\s*)?(\d{1,5}))?\b",
+)
+_PICKUP_CODE = re.compile(
+    r"(?:benachrichtigungscode|abholcode|abhol-?pin|abholnummer|pick-?up code|collection code)\b[^0-9A-Z]{0,60}"
+    r"([0-9A-Z]{4,20})\b",
+    re.IGNORECASE,
+)
+_PICKUP_DAYS = re.compile(r"(?:für|innerhalb von|for)\s+(\d{1,2})\s+(werktage|tage|business days|days)", re.I)
+_PICKUP_UNTIL = re.compile(
+    r"(?:abholbereit|abholung|abholen|bereit|pick(?:ed)? up)[^.\n]{0,40}\b(?:bis|until|by)\b", re.I
+)
+_ZIP_LINE = re.compile(r"^\d{4,5}\s+\S")
+# a carrier names the shop in its subject: "Ihre Zotter Schokolade GmbH Sendung kommt heute"
+_SUBJECT_SHOP = re.compile(
+    r"^\W*(?:ihre|deine|your)\s+(.{2,60}?)\s+(?:bestellung-?)?(?:sendung|paket|lieferung|shipment|parcel|order)\b",
+    re.IGNORECASE,
+)
+_LEGAL = re.compile(r"\b(?:gmbh|ag|kg|ohg|ug|se|ltd|inc|llc|bv|s\.?a\.?r?\.?l?|co\.?|& co\.?)\b\.?", re.IGNORECASE)
 _ORDER = re.compile(
     # an order number has a digit ("Bestellung wurde zugestellt" names none)
     r"(?:bestell(?:ung|nummer|nr)\.?|order)\s*(?:nr\.?|nummer|number|#|:|,)?\s*:?\s*((?=[\w-]*\d)[A-Z0-9][\w-]{4,})",
@@ -167,6 +271,8 @@ _WINDOW = re.compile(
     r"(?:zwischen\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:uhr\s*)?(?:–|-|bis|and|und)\s*(\d{1,2})(?:[:.](\d{2}))?\s*uhr",
     re.IGNORECASE,
 )
+# "Zustellung heute 12:30 - 15:30" (Amazon): both times with minutes, no "Uhr"
+_WINDOW_HM = re.compile(r"\b(\d{1,2}):(\d{2})\s*(?:–|-|bis|to)\s*(\d{1,2}):(\d{2})\b", re.IGNORECASE)
 _RELATIVE = (
     (re.compile(r"\b(heute|today)\b", re.I), 0),
     (re.compile(r"\b(morgen|tomorrow)\b", re.I), 1),
@@ -213,18 +319,110 @@ def _numbers(carrier: str | None, text: str) -> list[str]:
     return list(seen)[:3]
 
 
+_MD_LINK = re.compile(r"\[([^\]\n]{1,80})\]\((?:https?://|mailto:)[^)\s]*\)")
+_LINKISH = re.compile(r"https?://\S+|\[[^\]\n]{0,80}\]\([^)\s]*\)|\[https?://[^\]]*\]|<[^>\n]{0,400}>")
+
+
+def readable(text: str) -> str:
+    """The words of a mail without links, link lists and markup: a carrier's mail starts with a dozen language
+    links before its first sentence."""
+    lines = []
+    text = _MD_LINK.sub(r"\1", str(text or ""))  # [Filiale 617](https://…): its words stay
+    for line in _LINKISH.sub(" ", text).replace("\r", "").split("\n"):
+        line = re.sub(r"[ \t\u00a0]+", " ", line.replace("*", "")).strip()
+        if line and re.search(r"[A-Za-zÄÖÜäöüß0-9]", line):
+            lines.append(line)
+    return "\n".join(lines)
+
+
 def _status(subject: str, text: str) -> str | None:
-    """Shipping words in the subject, then order words there (Amazon's order mail shows "Versendet · In Zustellung" as
-    a progress bar in its text), then the beginning of the text."""
+    """Return words in the subject, then shipping words there, then order words there (Amazon's order mail shows
+    "Versendet · In Zustellung" as a progress bar in its text), then the beginning of the readable text."""
+    if _BACK_TO_SENDER.search(subject):
+        return "problem"  # sent back: not a return of the user's
+    for status, pattern in RETURN:
+        if re.search(pattern, subject, re.IGNORECASE):
+            return status
     for status, pattern in STATUS:
         if re.search(pattern, subject, re.IGNORECASE):
             return status
     if ORDERED.search(subject.strip()):
         return "ordered"
+    words = readable(text)[:800]
     for status, pattern in STATUS:
-        if re.search(pattern, text[:600], re.IGNORECASE):
+        if re.search(pattern, words, re.IGNORECASE):
             return status
-    return "ordered" if ORDERED.search(text[:400]) else None
+    return "ordered" if ORDERED.search(words[:400]) else None
+
+
+def _working_days(start: date, count: int, *, saturday: bool) -> date:
+    day = start
+    while count > 0:
+        day += timedelta(days=1)
+        if day.weekday() < (6 if saturday else 5):
+            count -= 1
+    return day
+
+
+def place(status: str | None, subject: str, text: str, sent: date) -> dict[str, Any] | None:
+    """Where the parcel is or was left: for a pick-up the place, its address, the code and the last day; for a
+    delivered parcel the drop-off spot, the mailbox or a neighbour."""
+    words = readable(text)
+    whole = f"{subject}\n{words}"
+    if status == "pickup":
+        out: dict[str, Any] = {"kind": "pickup", "name": None, "address": None, "code": None, "until": None}
+        found = list(_PICKUP_PLACE.finditer(whole))
+        if m := next((x for x in found if x.group(2)), found[0] if found else None):  # "Filiale 617" over "Filiale"
+            out["name"] = " ".join(x for x in (m.group(1), m.group(2)) if x)[:60]
+        lines = words.split("\n")
+        for i, line in enumerate(lines):
+            if re.fullmatch(r"(?:adresse|anschrift|address)\s*:?", line, re.IGNORECASE):
+                block = []
+                for nxt in lines[i + 1 : i + 5]:
+                    if len(nxt) > 60:
+                        break
+                    block.append(nxt)
+                    if _ZIP_LINE.match(nxt):
+                        break
+                if block and _ZIP_LINE.match(block[-1]):
+                    out["address"] = ", ".join(block)[:160]
+                break
+        if m := _PICKUP_CODE.search(words):
+            out["code"] = m.group(1)
+        if m := _PICKUP_DAYS.search(words):
+            n = min(int(m.group(1)), 30)
+            work = m.group(2).lower() in ("werktage", "business days")
+            out["until"] = (_working_days(sent, n, saturday=True) if work else sent + timedelta(days=n)).isoformat()
+        elif m := _PICKUP_UNTIL.search(words):
+            day = _first_day(words[m.end() : m.end() + 40], sent)
+            if day is not None and day >= sent:
+                out["until"] = day.isoformat()
+        return out
+    if status == "delivered":
+        for kind, pattern in _PLACE:
+            if re.search(pattern, whole[:1200], re.IGNORECASE):
+                return {"kind": kind}
+    return None
+
+
+def shop_from_subject(subject: str, carrier: str | None) -> str | None:
+    """The shop a carrier's subject names ("Ihre Zotter Schokolade GmbH Sendung …"); not the carrier itself."""
+    m = _SUBJECT_SHOP.match(subject.strip())
+    if not m:
+        return None
+    name = m.group(1).strip(" „“\"'")
+    if not name or re.fullmatch(
+        r"(?:\w+\s+)?(?:dhl|dpd|ups|gls|hermes|post|paket|bestellung|neue|aktuelle)", name, re.I
+    ):
+        return None
+    if carrier and re.fullmatch(_NAMED.get(carrier, "$^"), name):
+        return None
+    return name[:60]
+
+
+def shop_key(name: str | None) -> str:
+    """A shop's name for comparing: lower case, without legal forms ("Zotter Schokolade GmbH" = "zotter schokolade")."""
+    return re.sub(r"\s+", " ", _LEGAL.sub(" ", str(name or "").lower()).replace(",", " ")).strip()
 
 
 # ------------------------------------------------------------------ the items of an order or a parcel
@@ -339,7 +537,7 @@ def _eta(text: str, sent: date) -> tuple[str | None, str | None]:
         if day is not None:
             break
     window = None
-    if (w := _WINDOW.search(text)) is not None:
+    if (w := _WINDOW.search(text) or _WINDOW_HM.search(text)) is not None:
         start, end = int(w.group(1)), int(w.group(3))
         if 5 <= start < end <= 22:
             window = f"{start:02d}:{w.group(2) or '00'}–{end:02d}:{w.group(4) or '00'}"
@@ -369,7 +567,10 @@ def parse(summary: dict[str, Any], text: str, sent: datetime) -> dict[str, Any] 
     if status == "out_for_delivery" and eta is None:
         eta = sent.date().isoformat()  # "kommt heute": the day of the mail
     from_carrier = carrier is not None and any(domain.endswith(d) for d in CARRIERS[carrier][1])
-    hint = _SHOP_HINT.search(text) if from_carrier else None
+    hint_match = _SHOP_HINT.search(text) if from_carrier else None
+    hint = (shop_from_subject(subject, carrier) if from_carrier else None) or (
+        hint_match.group(1).strip() if hint_match else None
+    )
     return {
         "carrier": carrier,
         "numbers": numbers,
@@ -379,7 +580,10 @@ def parse(summary: dict[str, Any], text: str, sent: datetime) -> dict[str, Any] 
         "order": order.group(1) if order else None,
         "shop": None if from_carrier else (sender.get("name") or domain or None),
         "domain": domain,
-        "shop_hint": hint.group(1).strip() if hint else None,  # the shop a carrier names
+        "shop_hint": hint,  # the shop a carrier names
+        "place": place(status, subject, text, sent.date()),  # pick-up place, drop-off spot …
+        "kind": "return" if status in RETURN_STATUSES else "parcel",
+        "sender": str(sender.get("email") or "").lower()[:120],  # to write to the shop (a draft, never sent)
         "items": listed,
         "more": more,
         "subject": subject[:160],

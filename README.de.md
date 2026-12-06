@@ -342,7 +342,8 @@ Neben dem Geburtstags-Sensor bekommt jedes Konto diese Sensoren (wenn Mail in Fr
 | Push | `listening`, `connecting`, `error`, `unsupported`, `stopped` oder `off` (Diagnose); die Attribute `state_*` zeigen den Blick auf gelesen/markiert (CONDSTORE, Modus, letzter Blick, Fehler) |
 | Wichtige Mails heute | nur mit KI-Sortierung: Mails ab der Benachrichtigungsschwelle (sonst ab 4), die letzten fünf als Attribute |
 | KI-Bewertungen diese Stunde | nur mit KI-Sortierung: Bewertungen in der laufenden Stunde, Limit und Modus als Attribute (Diagnose) |
-| Pakete unterwegs | noch nicht zugestellte Pakete; Attribute: wie viele heute kommen, und die Liste mit Versanddienst, Nummer, Shop, Status, voraussichtlichem Tag, Zeitfenster und Verfolgungslink |
+| Pakete unterwegs | noch nicht zugestellte Pakete; Attribute: wie viele heute kommen, und die Liste mit Versanddienst, Nummer, Shop, Status, voraussichtlichem Tag (oder Schätzung), Zeitfenster, Tagen Verspätung, Ort (ohne Code) und Verfolgungslink |
+| Pakete (Kalender) | erwartete Pakete und der letzte Abholtag (abschaltbar unter *Optionen → Pakete*) |
 
 Dazu ein binärer Sensor **Problem** (Diagnose), der an ist, solange etwas nicht funktioniert, mit den Gründen im
 Attribut `problems` – jeweils Art, seit wann und ein Detail:
@@ -369,7 +370,7 @@ Automationen können auf diese Ereignisse reagieren (die Daten bleiben auf dem E
 | `friedafetch_mail_rule_matched` | eine Regel wurde auf eine Mail angewendet (nur echte Läufe, höchstens 25 pro Lauf) | `account`, `rule`, `rule_id`, `trigger`, `mailbox`, `uid`, `subject`, `from`, `move_to`, `delete`, `mark_seen`, `flag` |
 | `friedafetch_mail_rated` | die KI hat eine Mail bewertet | `account`, `uid`, `subject`, `from`, `from_domain`, `category`, `importance`, `reason`, `mode`, `applied` |
 | `friedafetch_mail_important` | wie `rated`, ab der Wichtigkeits-Schwelle | wie bei `rated` |
-| `friedafetch_mail_package` | ein Paket hat seinen Status geändert (aus einer neuen Versandmail) | `account`, `status`, `previous`, `carrier`, `number`, `url`, `shop`, `order`, `eta`, `window`, `subject`, `updated` |
+| `friedafetch_mail_package` | ein Paket hat seinen Status geändert (aus einer Versandmail oder dem Live-Status von DHL), oder eine Erinnerung (`reminder`: `pickup_due`, `late`) | `account`, `status`, `previous`, `kind` (`parcel`/`return`), `carrier`, `number`, `url`, `shop`, `order`, `eta`, `window`, `late`, `live`, `subject`, `updated`, `reminder` |
 
 ```yaml
 triggers:
@@ -423,14 +424,15 @@ Aktivität und den Kontakten ermittelt; davon geht nichts an eine KI, und ohne d
   support@ eines Shops sind ein Newsletter). Zwei Tabs trennen sie: *Abonniert* und *Abgemeldet*; einer, der drei Tage nach der
   Abmeldung noch schreibt, kommt mit Hinweis und *Erneut abmelden* zurück. Ausblenden (das Auge) nimmt ihn sofort von
   der Liste.
-- **Pakete** – ohne KI aus Versandmails erkannt: Versanddienst (DHL, DPD, Hermes, GLS, UPS, Amazon Logistics),
+- **Pakete** – ohne KI aus Versandmails erkannt: Versanddienst (DHL, DPD, Hermes, GLS, UPS, FedEx, TNT, GO! Express,
+  Österreichische Post, Schweizerische Post, Liefery, Amazon Logistics),
   Sendungsnummer, Status (unterwegs, kommt heute mit Zeitfenster, liegt zur Abholung bereit, zugestellt, Problem) und
   der voraussichtliche Tag. Eine Versandmail wird einmal gelesen, gleich nach ihrem Eingang; Sendungsnummern zählen nur
   neben einem Wort wie „Sendungsnummer“, in einem Verfolgungslink des Versanddienstes oder in einer unverwechselbaren
   Form, damit Bestellnummern nicht für Pakete gehalten werden. Updates ohne Nummer gehören zu ihrem Paket (gleicher
   Absender innerhalb einer Woche), und eine Mail des Versanddienstes, die den Shop nennt („von APPLE“), zur Bestellung
   des Shops. *Verfolgen* öffnet die Seite des Versanddienstes, *Bestellung* die Bestellseite des Shops (Amazon, eBay,
-  Apple), wenn kein Versanddienst bekannt ist – nie einen Link aus der Mail. Zugestellte Pakete bleiben zwei Tage stehen. Der Sensor *Pakete unterwegs* und das Ereignis
+  Apple), wenn kein Versanddienst bekannt ist – nie einen Link aus der Mail. Zugestellte Pakete bleiben einen Tag stehen. Der Sensor *Pakete unterwegs* und das Ereignis
   `friedafetch_mail_package` machen Automationen möglich.
   **Was drin ist:** Auch Bestellbestätigungen zählen (Schritt *Bestellt*), mit ihren Artikeln – in den üblichen Formen
   „1 x Name“, Amazons „Name / Menge: 1“, eBays „Name / Artikelnr.“, Apples „Name / Preis / Anzahl“, sonst der Name im
@@ -457,6 +459,26 @@ Aktivität und den Kontakten ermittelt; davon geht nichts an eine KI, und ohne d
   *Ist angekommen* unter *Woher?* geht bei jedem Paket.
   Jedes Paket zeigt, wie weit es ist – unterwegs → heute → zugestellt (oder abholbereit → abgeholt) –, und eines, das
   heute mit Zeitfenster kommt, zeigt das Fenster auf dem Tag mit einer Marke für jetzt.
+  **Wo es ist:** *zugestellt am Ablageort*, *im Briefkasten* oder *beim Nachbarn*; ein Paket, das in einer Filiale,
+  Packstation oder einem Paketshop wartet, zeigt den Ort, seine Adresse, den Code für den Schalter (antippen zum
+  Kopieren) und den letzten Abholtag. Eine Sendungsnummer, die ein Versanddienst an einen anderen übergibt (Post AT →
+  DHL), bleibt ein Paket.
+  **Überfällig:** Ein Paket nach seinem voraussichtlichen Tag zeigt *3 Tage überfällig* mit *Angekommen* und *Shop
+  fragen* – das öffnet einen Entwurf in deinem Mailprogramm (Bestellung, Sendungsnummer, erwarteter Tag); Frieda sendet
+  ihn nie. **Schätzung:** Frieda lernt, wie viele Tage Pakete pro Versanddienst und pro Shop brauchen; ein Paket ohne Tag
+  zeigt dann *ca. Di* (geschätzt).
+  **Welcher Shop:** Ein Paket eines Versanddienstes ohne Shop nimmt den Shop aus dessen Betreff („Ihre Beispiel Sendung
+  …“) oder schlägt die eine offene Bestellung der Tage davor vor (*Zusammenführen*); unter *Woher?* kannst du den Shop
+  selbst benennen.
+  **Rücksendungen:** „Rücksendung erhalten“, „Erstattung veranlasst“ und Ähnliches (am Betreff) ergeben eine eigene
+  Rücksendung: angemeldet → beim Shop → erstattet; zwei Wochen, nachdem der Shop sie erhalten hat, fragt Frieda, ob das
+  Geld da ist.
+  **Kalender, Erinnerungen, Live-Status:** Der Kalender *Pakete* zeigt erwartete Pakete (mit Zeitfenster) und den letzten
+  Abholtag; das Ereignis `friedafetch_mail_package` kommt auch mit `reminder: pickup_due` (am Abend vor dem letzten Tag)
+  und `reminder: late` (einmal). Unter *Optionen → Pakete* kannst du einen eigenen, kostenlosen DHL-API-Schlüssel
+  eintragen (developer.dhl.com, „Shipment Tracking – Unified“): Frieda fragt dann etwa alle 30 Minuten bei DHL nach dem
+  Status offener DHL-Pakete – nur deren Sendungsnummern gehen an DHL. Assistenten bekommen das Werkzeug
+  `icloud_parcels` („Wann kommt mein Paket?“, „Wo hole ich es ab?“).
 - **Wichtige Absender** – Kontaktgruppen (oder alle Kontakte) und Adressen oder Domains, die du nennst. Ihre Mails gehen
   nie unter: Die KI stuft sie mindestens als wichtig ein, und sie werden sofort gemeldet, auch ohne KI-Sortierung.
   In der Aktivität tragen sie einen Stern.

@@ -37,7 +37,7 @@ def test_the_parcels_week(open_panel) -> None:
     shops = panel.js(
         "return [...root.querySelectorAll('[data-widget=\"fy-parcels\"] .fy-row strong')].map((n) => n.textContent);"
     )
-    assert shops == ["Shop Versand"]
+    assert shops == ["Shop Versand", "Lampenwelt"]  # overdue: still expected, today
     panel.click(".pweek .pday.all", 300)
     assert panel.count('[data-widget="fy-parcels"] .fy-row') >= 4
 

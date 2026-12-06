@@ -319,7 +319,8 @@ Besides the birthday sensor, every account gets these sensors (when mail is enab
 | Push | `listening`, `connecting`, `error`, `unsupported`, `stopped` or `off` (diagnostic); the attributes `state_*` show the read/flagged look (CONDSTORE, mode, last look, error) |
 | Important mails today | only with AI sorting: mails rated at or above the notification threshold (else 4), the latest five as attributes |
 | AI ratings this hour | only with AI sorting: ratings in the current hour, limit and mode as attributes (diagnostic) |
-| Parcels on their way | parcels not yet delivered; attributes: how many arrive today, and the list with carrier, number, shop, status, expected day, time window and tracking link |
+| Parcels on their way | parcels not yet delivered; attributes: how many arrive today, and the list with carrier, number, shop, status, expected day (or estimate), time window, days late, place (without the code) and tracking link |
+| Parcels (calendar) | expected parcels and the last day to pick one up (switch off under *Options → Parcels*) |
 
 And a binary sensor **Problem** (diagnostic) that is on while something does not work, with the reasons as the
 attribute `problems` – each with its kind, since when and a detail:
@@ -345,7 +346,7 @@ Automations can react to these events (data stays on the Home Assistant event bu
 | `friedafetch_mail_rule_matched` | a rule acted on a message (real runs only, at most 25 per run) | `account`, `rule`, `rule_id`, `trigger`, `mailbox`, `uid`, `subject`, `from`, `move_to`, `delete`, `mark_seen`, `flag` |
 | `friedafetch_mail_rated` | the AI rated a mail | `account`, `uid`, `subject`, `from`, `from_domain`, `category`, `importance`, `reason`, `mode`, `applied` |
 | `friedafetch_mail_important` | like `rated`, from the importance threshold on | same as `rated` |
-| `friedafetch_mail_package` | a parcel changed its status (from a new shipping mail) | `account`, `status`, `previous`, `carrier`, `number`, `url`, `shop`, `order`, `eta`, `window`, `subject`, `updated` |
+| `friedafetch_mail_package` | a parcel changed its status (from a shipping mail or DHL's live status), or a reminder (`reminder`: `pickup_due`, `late`) | `account`, `status`, `previous`, `kind` (`parcel`/`return`), `carrier`, `number`, `url`, `shop`, `order`, `eta`, `window`, `late`, `live`, `subject`, `updated`, `reminder` |
 
 ```yaml
 triggers:
@@ -396,14 +397,15 @@ the mailbox, the activity and the contacts; nothing of it goes to an AI, and not
   opens for you – and Frieda asks afterwards whether it worked there. One entry per sender site (shop@ and support@ of
   a shop are one newsletter). Two tabs keep them apart: *Subscribed* and *Unsubscribed*; one that still sends three days after
   unsubscribing comes back with a note and *Unsubscribe again*. Hiding (the eye) takes it off the list at once.
-- **Parcels** – recognised in shipping mails without AI: carrier (DHL, DPD, Hermes, GLS, UPS, Amazon Logistics),
+- **Parcels** – recognised in shipping mails without AI: carrier (DHL, DPD, Hermes, GLS, UPS, FedEx, TNT, GO! Express,
+  Österreichische Post, Swiss Post, Liefery, Amazon Logistics),
   tracking number, status (on its way, arrives today with the time window, ready for pick-up, delivered, problem) and
   the expected day. A shipping mail is read once, right after it arrives; tracking numbers count only next to a word
   like “Sendungsnummer”, in a carrier's tracking link or in an unmistakable form, so order numbers are not taken for
   parcels. Updates without a number join their parcel (same sender within a week), and a carrier's mail that names
   the shop (“from APPLE”) joins the shop's order. *Track* opens the carrier's own tracking page, *Order* the shop's
-  order page (Amazon, eBay, Apple) when no carrier is known – never a link from the mail. Delivered parcels stay for two
-  days. The sensor *Parcels on their way* and the event `friedafetch_mail_package` make automations possible.
+  order page (Amazon, eBay, Apple) when no carrier is known – never a link from the mail. Delivered parcels stay for a
+  day. The sensor *Parcels on their way* and the event `friedafetch_mail_package` make automations possible.
   **What is in it:** order confirmations count too (step *Ordered*), with their items – in the usual forms “1 x Name”,
   Amazon's “Name / Menge: 1”, eBay's “Name / Artikelnr.”, Apple's “Name / price / quantity”, else the name in the
   subject (“Bestellt: „…“ und 1 weiterer Artikel”); shipping costs, sums and fees are not items. The order number joins
@@ -426,6 +428,22 @@ the mailbox, the activity and the contacts; nothing of it goes to an AI, and not
   card forgets it. Carriers are never learned like that. *It has arrived* under *Where from?* works for any parcel.
   Every parcel shows how far it got – on its way → today → delivered (or ready for pick-up → picked up) – and one that
   arrives today with a time window shows the window on the day with a mark for now.
+  **Where it is:** *delivered at the drop-off spot*, *in the mailbox* or *with a neighbour*; a parcel waiting in a
+  branch, a Packstation or a parcel shop shows the place, its address, the code for the counter (tap to copy) and the
+  last day to pick it up. A tracking number handed from one carrier to another (Post AT → DHL) stays one parcel.
+  **Overdue:** a parcel past its expected day shows *3 days overdue* with *Arrived* and *Ask the shop*, which opens a
+  draft in your mail app (order, tracking number, expected day) – Frieda never sends it. **Estimates:** Frieda learns
+  how many days parcels take per carrier and per shop; a parcel without a day then shows *about Tue* (an estimate).
+  **Which shop:** a carrier's parcel without a shop names the shop from the carrier's subject (“Ihre Beispiel Sendung
+  …”), or suggests the one open order of the days before (*Join*); under *Where from?* you can name the shop yourself.
+  **Returns:** “Rücksendung erhalten”, “Erstattung veranlasst” and the like (by the subject) make a return of its own:
+  started → at the shop → refunded; two weeks after the shop received it, Frieda asks whether the money came.
+  **Calendar, reminders, live status:** the calendar *Parcels* shows the expected parcels (with their window) and the
+  last day to pick one up; the event `friedafetch_mail_package` also comes with `reminder: pickup_due` (the evening
+  before the last day) and `reminder: late` (once). Under *Options → Parcels* you can enter your own free DHL API key
+  (developer.dhl.com, “Shipment Tracking – Unified”): Frieda then asks DHL about every 30 minutes for the status of open
+  DHL parcels – only their tracking numbers go to DHL. Assistants get the tool `icloud_parcels` (“when does my parcel
+  come?”, “where do I pick it up?”).
 - **Important senders** – contact groups (or every contact) and addresses or domains you name. Their mail is never lost
   among the rest: the AI rates it at least as important, and it is announced right away also without AI sorting.
   The activity marks them with a star.

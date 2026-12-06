@@ -207,14 +207,20 @@ function derive(data, rows) {
     k2: [src("<k2a@example>", "Ihre Bestellung ist unterwegs", 60 * 24, "in_transit", { number: "H1001234567890123456" })],
     k3: [src("<k3a@example>", "Ihr Paket wurde zugestellt", 36, "delivered", { number: "01234567890123" })],
     k4: [src("<k4a@example>", "Ihre Bestellung ist unterwegs", 48, "in_transit", { order: "12-34567-89012" })],
+    k8: [src("<k8a@example>", "Ihre BEISPIEL ZIGARREN Sendung ist unterwegs", 60 * 40, "in_transit", { number: "00340434467009800000", shop_hint: "BEISPIEL ZIGARREN" }), src("<k8b@example>", "Ihre BEISPIEL ZIGARREN Sendung liegt zur Abholung in der Filiale bereit", 60 * 10, "pickup", { number: "00340434467009800000", shop_hint: "BEISPIEL ZIGARREN", place: "pickup" })],
+    k9: [src("<k9a@example>", "Ihre Bestellung L-20931 ist unterwegs", 60 * 24 * 5, "in_transit", { number: "01234567890999", order: "L-20931", eta: new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10) })],
+    k10: [src("<k10a@example>", "Wir haben Ihre Rücksendung erhalten", 60 * 24 * 15, "return_received", { order: "M-5531" })],
+    k11: [src("<k11a@example>", "Ihr Paket ist unterwegs", 60 * 5, "in_transit", { number: "00340434161094000077" })],
   };
-  const senders = { k1: ["dhl.de", "shop.example"], k2: ["myhermes.de"], k3: ["dpd.de"], k4: ["ebay.com"], k5: ["amazon.de"], k6: ["huellen.example"], k7: ["tee.example"] };
+  const senders = { k1: ["dhl.de", "shop.example"], k2: ["myhermes.de"], k3: ["dpd.de"], k4: ["ebay.com"], k5: ["amazon.de"], k6: ["huellen.example"], k7: ["tee.example"], k8: ["dhl.de"], k9: ["lampen.example", "dpd.de"], k10: ["modehaus.example"], k11: ["dhl.de"] };
   // what is in them: from the shipping mail (k1, k4), or as ordered (k5)
   const item = (name, qty = 1, price = null) => ({ name, qty, price });
   const contents = {
     k1: [[item("Sofa-Kissen Leinen, Salbeigrün", 2, "39,90 €"), item("Kuscheldecke Waffelpiqué 150 × 200 cm", 1, "49,00 €")], 0, "parcel"],
     k2: [[item("Esstisch Eiche massiv 180 cm", 1, "899,00 €")], 0, "parcel"],
     k3: [[], 0, null],
+    k9: [[item("Stehleuchte Messing, 160 cm", 1, "129,00 €")], 0, "parcel"],
+    k10: [[item("Wollmantel, Gr. 50", 1, "189,00 €")], 0, "parcel"],
     k4: [[item("Schweberegal Wandregal Esche Whiskey")], 2, "parcel"],
     k5: [[item("Kabelmarkierungen 1,5 mm², 300 Stück", 1, "9.99 EUR"), item("Kabelkennzeichnung 0-9 (100Pcs 2.5mm²)", 2, "6.53 EUR")], 0, "order"],
   };
@@ -226,7 +232,23 @@ function derive(data, rows) {
   for (const parcel of data["friedafetch_mail/insights"].parcels) {
     const [items, more, from] = contents[parcel.id] || [[], 0, null];
     const own = (sources[parcel.id] || []).map((x) => ({ ...x, items: x.status === "ordered" || x === sources[parcel.id].at(-1) ? items.map((i) => i.name) : [] }));
-    Object.assign(parcel, { sources: own, senders: senders[parcel.id], items, items_more: more, items_from: from, quiet: parcel.quiet ?? null, arrived: parcel.arrived ?? null });
+    Object.assign(parcel, {
+      sources: own.map((x) => ({ place: null, ...x })),
+      senders: senders[parcel.id],
+      items,
+      items_more: more,
+      items_from: from,
+      quiet: parcel.quiet ?? null,
+      arrived: parcel.arrived ?? null,
+      kind: parcel.kind ?? "parcel",
+      place: parcel.place ?? (parcel.id === "k3" ? { kind: "doorstep" } : null),
+      late: parcel.late ?? null,
+      live: parcel.live ?? null,
+      ask_to: parcel.ask_to ?? null,
+      shop_set: parcel.shop_set ?? false,
+      eta_guess: parcel.eta_guess ?? null,
+      shop_guess: parcel.shop_guess ?? null,
+    });
   }
 }
 
@@ -261,6 +283,14 @@ function insights(data, rows) {
       { id: "k6", carrier: "DHL", number: "LX700399511DE", url: "https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=LX700399511DE", shop: "Hüllenladen", order: "1195235", status: "in_transit", eta: null, window: null, subject: "Ihre Bestellung ist auf dem Weg", updated: ago(6), link: "carrier", quiet: 6 },
       // from a shop the user confirmed once: taken as delivered
       { id: "k7", carrier: "DHL", number: "LX700399522DE", url: "https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=LX700399522DE", shop: "Teeversand", order: "88231", status: "delivered", eta: null, window: null, subject: "Ihr Tee ist unterwegs", updated: ago(5), link: "carrier", arrived: "assumed" },
+      // ready for pick-up: the branch, its address, the code for the counter and the last day
+      { id: "k8", carrier: "DHL", number: "00340434467009800000", url: "https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=00340434467009800000", shop: "BEISPIEL ZIGARREN", order: null, status: "pickup", eta: null, window: null, subject: "Ihre BEISPIEL ZIGARREN Sendung liegt zur Abholung in der Filiale bereit", updated: ago(0.4), link: "carrier", place: { kind: "pickup", name: "Filiale 617", address: "Postfiliale 617, Beispielstr. 1, 12345 Musterstadt", code: "1745670098020000", until: day(5) } },
+      // overdue: expected three days ago, still on its way – ask the shop (a draft)
+      { id: "k9", carrier: "DPD", number: "01234567890999", url: "https://tracking.dpd.de/status/de_DE/parcel/01234567890999", shop: "Lampenwelt", order: "L-20931", status: "in_transit", eta: day(-3), window: null, subject: "Ihre Bestellung L-20931 ist unterwegs", updated: ago(5), link: "carrier", late: 3, ask_to: "service@lampen.example", live: null },
+      // a return the shop received two weeks ago: has the money come?
+      { id: "k10", kind: "return", carrier: null, number: null, url: null, shop: "Modehaus", order: "M-5531", status: "return_received", eta: null, window: null, subject: "Wir haben Ihre Rücksendung erhalten", updated: ago(15), link: null, quiet: 15 },
+      // a carrier's parcel without a shop: an estimate from earlier deliveries, and the one open order before it
+      { id: "k11", carrier: "DHL", number: "00340434161094000077", url: "https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=00340434161094000077", shop: null, order: null, status: "in_transit", eta: null, eta_guess: day(2), window: null, subject: "Ihr Paket ist unterwegs", updated: ago(0.2), link: "carrier", shop_guess: { id: "k5", shop: "Amazon.de" }, live: { text: "Die Sendung wurde im Start-Paketzentrum bearbeitet.", at: ago(0.1) } },
     ],
     proposals: [
       { id: "p1", status: "open", created: ago(0.1), rating_id: "r0", message_id: "<test-frieda@example>", subject: "Kurze Frage zu Samstag", from: "Erika Mustermann", kind: "appointment", title: "Grillen bei Erika", start: day(3, "18:00"), end: day(3, "22:00"), all_day: false, location: "Gartenweg 5" },
@@ -285,6 +315,8 @@ function insights(data, rows) {
     subscriptions_checked: ago(0.05),
     parcel_ignored: [],
     parcel_silent: ["tee.example"],
+    parcel_live: null,
+    parcel_live_error: null,
     vip: { groups: ["Familie"], senders: 1, known: 4, notify: true },
     weekly_day: "sun",
     events_calendar: null,
@@ -710,14 +742,16 @@ export function install({ data, q }) {
       } else if (parcel && m.action === "arrived") {
         const shop = parcel.senders.find((d) => !/(^|\.)(dhl\.de|dhl\.com|dpd\.de|myhermes\.de|ups\.com)$/.test(d));
         if (parcel.quiet && shop && !fy.parcel_silent.includes(shop)) fy.parcel_silent.push(shop);
-        Object.assign(parcel, { status: "delivered", arrived: "you", quiet: null, window: null, updated: new Date().toISOString() });
+        Object.assign(parcel, { status: parcel.kind === "return" ? "refunded" : "delivered", arrived: "you", quiet: null, late: null, window: null, updated: new Date().toISOString() });
+      } else if (parcel && m.action === "shop") {
+        Object.assign(parcel, { shop: m.name || parcel.shop, shop_set: !!m.name, shop_guess: null });
       } else if (parcel && m.action === "waiting") {
         Object.assign(parcel, { status: "in_transit", arrived: null, quiet: null });
       } else if (parcel && m.action === "ignore") {
         if (m.sender) fy.parcel_ignored.push(...parcel.senders.filter((d) => !fy.parcel_ignored.includes(d)));
         fy.parcels = fy.parcels.filter((x) => x !== parcel);
       }
-      fy.week.parcels = fy.parcels.filter((x) => x.status !== "delivered" && x.status !== "ordered").length;
+      fy.week.parcels = fy.parcels.filter((x) => !["delivered", "ordered", "return_started", "return_received", "refunded"].includes(x.status)).length;
       return fy;
     }
     if (m.type === "friedafetch_mail/insights/calendars") {

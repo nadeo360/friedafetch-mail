@@ -734,14 +734,14 @@ async def test_a_shop_that_never_writes_on_delivery(hass: HomeAssistant) -> None
     assert insights.parcel_silent == []
     await insights.async_parcel_arrived(third["id"])
 
-    shipped(5, "<q4>", "LX700399544DE")  # the next quiet one is taken as delivered, without asking
+    shipped(4.5, "<q4>", "LX700399544DE")  # the next quiet one is taken as delivered, without asking
     fourth = next(p for p in insights.parcels() if p["number"] == "LX700399544DE")
     assert fourth["status"] == "delivered" and fourth["arrived"] == "assumed" and fourth["quiet"] is None
-    shipped(9, "<q5>", "LX700399555DE")  # taken as delivered more than two days ago: gone from the list
+    shipped(9, "<q5>", "LX700399555DE")  # taken as delivered more than a day ago: gone from the list
     assert not any(p["number"] == "LX700399555DE" for p in insights.parcels())
 
     await insights.async_restore("silent")  # forget it: Frieda asks again
-    assert next(p for p in insights.parcels() if p["id"] == fourth["id"])["quiet"] == 5
+    assert next(p for p in insights.parcels() if p["id"] == fourth["id"])["quiet"] == 4  # 4.5 days without news
 
 
 async def test_a_carrier_is_never_learned_as_silent(hass: HomeAssistant) -> None:

@@ -24,6 +24,7 @@ from custom_components.friedafetch.const import (
 from custom_components.friedafetch.insights import upcoming_birthdays
 
 from .const import CONF_BIRTHDAY_SENSOR, DEFAULT_BIRTHDAY_SENSOR, DOMAIN, SIGNAL_UPDATED
+from .insights import NOT_ON_THE_WAY
 from .live import SIGNAL_PANEL
 
 _LOGGER = logging.getLogger(__name__)
@@ -257,7 +258,7 @@ class ParcelsSensor(_StatusSensor):
 
     @property
     def native_value(self) -> int:
-        return sum(1 for p in self._link.insights.parcels() if p["status"] not in ("delivered", "ordered"))
+        return sum(1 for p in self._link.insights.parcels() if p["status"] not in NOT_ON_THE_WAY)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -266,13 +267,22 @@ class ParcelsSensor(_StatusSensor):
             "out_for_delivery": sum(1 for p in listed if p["status"] == "out_for_delivery"),
             "parcels": [
                 {
-                    **{k: p[k] for k in ("carrier", "number", "shop", "status", "eta", "window", "url")},
+                    **{
+                        k: p[k] for k in ("carrier", "number", "shop", "status", "eta", "window", "url", "kind", "late")
+                    },
+                    "eta_guess": p.get("eta_guess"),
+                    "place": _place_attr(p.get("place")),
                     "items": [i["name"] for i in p["items"][:5]],  # what is in it (for the card)
                     "items_more": p["items_more"] + max(0, len(p["items"]) - 5),
                 }
                 for p in listed[:MAX_LISTED]
             ],
         }
+
+
+def _place_attr(place: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Where a parcel is or was left, for automations; the pick-up code stays in the panel."""
+    return {k: v for k, v in place.items() if k != "code"} if place else None
 
 
 class AiUsageSensor(_StatusSensor):

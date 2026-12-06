@@ -1286,8 +1286,9 @@ class FriedaPostfachPanel extends HTMLElement {
   _parcelWeek(fy) {
     const t = this.t;
     const today = new Date();
-    const open = (fy.parcels || []).filter((p) => p.status !== "delivered");
-    const dayOf = (p) => p.eta || (p.status === "out_for_delivery" ? isoDay(today) : null);
+    const open = (fy.parcels || []).filter((p) => p.status !== "delivered" && p.kind !== "return");
+    // overdue ones are still expected: today
+    const dayOf = (p) => (p.late > 0 || p.status === "out_for_delivery" ? isoDay(today) : p.eta || p.eta_guess || null);
     if (!open.some(dayOf)) return "";
     const pick = this._s.parcelDay || "";
     const days = [...Array(7)].map((_, n) => {
@@ -3729,7 +3730,7 @@ class FriedaPostfachPanel extends HTMLElement {
 
   _fyParcels(fy) {
     const t = this.t;
-    const icons = { ordered: "cart-outline", out_for_delivery: "truck-delivery-outline", pickup: "store-marker-outline", problem: "package-variant-remove", delivered: "package-variant-closed-check", in_transit: "package-variant-closed" };
+    const icons = { ordered: "cart-outline", out_for_delivery: "truck-delivery-outline", pickup: "store-marker-outline", problem: "package-variant-remove", delivered: "package-variant-closed-check", in_transit: "package-variant-closed", return_started: "package-variant-closed-minus", return_received: "keyboard-return", refunded: "cash-refund" };
     const day = (iso) => {
       if (!iso) return "";
       const d = new Date(`${iso}T12:00:00`);
@@ -3737,23 +3738,28 @@ class FriedaPostfachPanel extends HTMLElement {
       const diff = Math.round((new Date(d.toDateString()) - new Date(today.toDateString())) / 86400000);
       return diff === 0 ? t.fyToday : diff === 1 ? t.fyTomorrow : d.toLocaleDateString(this._lang(), { weekday: "short", day: "numeric", month: "short" });
     };
-    const dayOf = (p) => p.eta || (p.status === "out_for_delivery" ? isoDay() : null);
+    const dayOf = (p) => (p.late > 0 || p.status === "out_for_delivery" ? isoDay() : p.eta || p.eta_guess || null);
     const rows = (fy.parcels || [])
       .filter((p) => !this._s.parcelDay || (dayOf(p) === this._s.parcelDay && p.status !== "delivered"))
       .map((p) => {
-        const when = p.status === "delivered" ? "" : [day(p.eta), p.window ? fmt(t.fyWindow, p.window) : ""].filter(Boolean).join(" ");
+        const until = p.status === "pickup" && p.place?.until ? fmt(t.fyPickupUntil, day(p.place.until)) : "";
+        const guess = !p.eta && p.eta_guess ? fmt(t.fyGuess, day(p.eta_guess)) : "";
+        const done = p.status === "delivered" || p.status === "refunded";
+        const when = done ? "" : until || guess || [day(p.eta), p.window ? fmt(t.fyWindow, p.window) : ""].filter(Boolean).join(" ");
         const who = [p.carrier, p.number].filter(Boolean).join(" · ");
-        const warn = p.status === "problem" || p.status === "out_for_delivery" || p.status === "pickup";
+        const warn = p.status === "problem" || p.status === "out_for_delivery" || p.status === "pickup" || p.late > 0;
+        const left = p.status === "delivered" && p.place?.kind && t.fyPlace[p.place.kind] ? ` ${t.fyPlace[p.place.kind]}` : "";
         return `<div class="ai-cat fy-row"><span class="fy-ic ${warn ? "warn" : ""}">${ico(icons[p.status] || "package-variant-closed")}</span>
-          <span class="tx"><strong>${esc(p.shop || p.carrier || p.subject || "–")}</strong><span>${esc(p.arrived === "assumed" ? t.fyAssumed : t.fyParcel[p.status] || p.status)}${when ? ` · ${esc(when)}` : ""}</span>
-            <span class="muted">${esc(who || p.subject || "")}</span>${this._parcelItems(p)}${this._parcelSteps(p)}${this._parcelQuiet(p)}</span>
+          <span class="tx"><strong>${esc(p.shop || p.carrier || p.subject || "–")}</strong><span>${esc(p.arrived === "assumed" ? t.fyAssumed : `${t.fyParcel[p.status] || p.status}${left}`)}${when ? ` · ${esc(when)}` : ""}${guess ? `<span class="sr"> (${esc(t.fyGuessHint)})</span>` : ""}</span>
+            <span class="muted">${esc(who || p.subject || "")}</span>${this._parcelItems(p)}${this._parcelPickup(p)}${this._parcelSteps(p)}${this._parcelLive(p)}${this._parcelLate(p)}${this._parcelQuiet(p)}${this._parcelShopGuess(p)}</span>
           ${p.url ? `<button class="secondary small ib" data-action="fy-track" data-url="${esc(p.url)}">${ico(p.link === "shop" ? "shopping-outline" : "open-in-new")}${esc(p.link === "shop" ? t.fyOrderPage : t.fyTrack)}</button>` : ""}
           <button class="icon" data-action="fy-parcel-open" data-id="${esc(p.id)}" aria-expanded="${this._s.fyParcel === p.id}" aria-label="${esc(t.fyWhere)}: ${esc(p.shop || p.carrier || "")}">${ico(this._s.fyParcel === p.id ? "chevron-up" : "information-outline")}</button>
           <button class="icon" data-action="fy-dismiss" data-kind="package" data-id="${esc(p.id)}" aria-label="${esc(t.fyHide)}: ${esc(p.shop || p.carrier || "")}">${ico("close")}</button></div>
           ${this._s.fyParcel === p.id ? this._fyParcelWhere(p, fy) : ""}`;
       })
       .join("");
-    const open = (fy.parcels || []).filter((p) => p.status !== "delivered" && p.status !== "ordered").length;
+    const open = (fy.parcels || []).filter((p) => !["delivered", "ordered", "return_started", "return_received", "refunded"].includes(p.status)).length;
+    const live = fy.parcel_live_error && t.fyLiveError[fy.parcel_live_error] ? `<div class="subbar"><span class="muted">${ico("alert-circle-outline")} ${esc(t.fyLiveError[fy.parcel_live_error])}</span></div>` : "";
     const ignored = (fy.parcel_ignored || []).length
       ? `<div class="subbar"><span class="muted">${esc(fmt(t.fyIgnored, fy.parcel_ignored.join(", ")))}</span><button class="link" data-action="fy-restore" data-kind="parcel">${esc(t.fyIgnoredUndo)}</button></div>`
       : "";
@@ -3762,7 +3768,7 @@ class FriedaPostfachPanel extends HTMLElement {
       : "";
     return `<div class="card"><div class="chead"><h2>${esc(t.fyParcels)}</h2>${open ? `<span class="badge">${open}</span>` : ""}</div>
       <p class="muted" style="margin:-4px 0 10px">${esc(t.fyParcelsHint)}</p>
-      ${this._parcelWeek(fy)}<div class="ai-cats">${rows || this._empty(t.emptyAllDone)}</div>${ignored}${silent}</div>`;
+      ${this._parcelWeek(fy)}<div class="ai-cats">${rows || this._empty(t.emptyAllDone)}</div>${live}${ignored}${silent}</div>`;
   }
 
   // No news for longer than expected: some shops never write when a parcel arrived. Frieda asks (and learns the shop);
@@ -3776,9 +3782,66 @@ class FriedaPostfachPanel extends HTMLElement {
         <button class="link small" data-action="fy-parcel-waiting" data-id="${esc(p.id)}" ${busy}>${esc(t.fyStillMissing)}</button></span>`;
     }
     if (!p.quiet) return "";
+    if (p.kind === "return") {
+      return `<span class="fy-quiet">${ico("cash-refund")}<span>${esc(fmt(t.fyRefundQuiet, p.quiet))}</span>
+      <span class="fy-quiet-acts"><button class="secondary small" data-action="fy-parcel-arrived" data-id="${esc(p.id)}" ${busy}>${esc(t.fyRefundYes)}</button>
+      <button class="link small" data-action="fy-parcel-waiting" data-id="${esc(p.id)}" ${busy}>${esc(t.fyRefundNo)}</button></span></span>`;
+    }
+    if (p.late > 0) return ""; // overdue: the box below asks, with "Ask the shop"
     return `<span class="fy-quiet">${ico("help-circle-outline")}<span>${esc(p.quiet === 1 ? t.fyQuietOne : fmt(t.fyQuiet, p.quiet))}</span>
       <span class="fy-quiet-acts"><button class="secondary small" data-action="fy-parcel-arrived" data-id="${esc(p.id)}" ${busy}>${esc(t.fyArrived)}</button>
       <button class="link small" data-action="fy-parcel-waiting" data-id="${esc(p.id)}" ${busy}>${esc(t.fyStillMissing)}</button></span></span>`;
+  }
+
+  // Ready for pick-up: where (and its address), the code to show at the counter, the last day
+  _parcelPickup(p) {
+    const t = this.t;
+    const pl = p.place;
+    if (p.status !== "pickup" || !pl || !(pl.name || pl.address || pl.code)) return "";
+    const code = pl.code
+      ? `<button class="link small ib" data-action="fy-copy" data-v="${esc(pl.code)}" aria-label="${esc(t.fyPickupCopy)}: ${esc(pl.code)}">${ico("content-copy")}${esc(fmt(t.fyPickupCode, pl.code))}</button>`
+      : "";
+    return `<span class="fy-place">${ico("map-marker-outline")}<span><strong>${esc(pl.name || t.fyPlace.pickup)}</strong>${pl.address ? `<span class="muted">${esc(pl.address)}</span>` : ""}</span>${code}</span>`;
+  }
+
+  // DHL's own words for the status (with the user's API key)
+  _parcelLive(p) {
+    if (!p.live || !p.live.text || p.status === "delivered") return "";
+    return `<span class="fy-live muted">${ico("radar")}<span>${esc(fmt(this.t.fyLive, p.live.text))}</span></span>`;
+  }
+
+  // Overdue: still on its way after its day. Track it, say it came, or ask the shop (a draft, never sent)
+  _parcelLate(p) {
+    const t = this.t;
+    if (!(p.late > 0) || p.kind === "return") return "";
+    const busy = this._s.busy ? "disabled" : "";
+    const ask = p.shop || p.ask_to
+      ? `<button class="link small" data-action="fy-parcel-ask" data-id="${esc(p.id)}" title="" aria-describedby="ask-${esc(p.id)}">${esc(t.fyAskShop)}</button><span class="sr" id="ask-${esc(p.id)}">${esc(t.fyAskHint)}</span>`
+      : "";
+    return `<span class="fy-quiet late">${ico("clock-alert-outline")}<span>${esc(p.late === 1 ? t.fyLateOne : fmt(t.fyLate, p.late))}</span>
+      <span class="fy-quiet-acts"><button class="secondary small" data-action="fy-parcel-arrived" data-id="${esc(p.id)}" ${busy}>${esc(t.fyArrived)}</button>${ask}</span></span>`;
+  }
+
+  // A carrier's parcel without a shop: the one open order of the days before it
+  _parcelShopGuess(p) {
+    const t = this.t;
+    if (!p.shop_guess) return "";
+    return `<span class="fy-quiet guess">${ico("link-variant")}<span>${esc(fmt(t.fyShopGuess, p.shop_guess.shop))}</span>
+      <span class="fy-quiet-acts"><button class="secondary small" data-action="fy-parcel-join" data-id="${esc(p.id)}" data-into="${esc(p.shop_guess.id)}" ${this._s.busy ? "disabled" : ""}>${esc(t.fyShopGuessYes)}</button></span></span>`;
+  }
+
+  // "Ask the shop": a draft in the user's mail app with order, tracking number and day; Frieda sends nothing
+  _askShop(p) {
+    const t = this.t;
+    const day = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString(this._lang(), { day: "numeric", month: "long", year: "numeric" }) : "");
+    const lines = [p.order ? fmt(t.fyAskOrder, p.order) : "", p.number ? fmt(t.fyAskNumber, [p.number, p.carrier].filter(Boolean).join(" · ")) : "", p.eta ? fmt(t.fyAskEta, day(p.eta)) : ""].filter(Boolean);
+    const to = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(p.ask_to || "") ? p.ask_to : "";
+    const subject = p.order ? fmt(t.fyAskSubject, p.order) : t.fyAskSubjectNoOrder;
+    const href = `mailto:${encodeURIComponent(to).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(fmt(t.fyAskBody, lines.join("\n")))}`;
+    const a = document.createElement("a");
+    a.href = href;
+    a.rel = "noopener";
+    a.click();
   }
 
   // What is in a parcel: from its shipping mails, or (until one comes) the order's items
@@ -3795,6 +3858,12 @@ class FriedaPostfachPanel extends HTMLElement {
   // Where a parcel is: ordered → on its way → today (or ready for pick-up) → delivered; a problem shows at "today"
   _parcelSteps(p) {
     const t = this.t;
+    if (p.kind === "return") {
+      const at = { return_started: 0, return_received: 1, refunded: 2 }[p.status] ?? 0;
+      const names = [t.pstepReturn, t.pstepAtShop, t.pstepRefunded];
+      const parts = names.map((name, i) => `<span class="ps ${i < at || p.status === "refunded" ? "done" : i === at ? "now" : ""}"><i></i><small>${esc(name)}</small></span>`).join("");
+      return `<span class="pstep" role="img" aria-label="${esc(fmt(t.pstepLabel, names[at]))}">${parts}</span>`;
+    }
     const steps = p.status === "pickup" ? [t.pstepOrdered, t.pstepTransit, t.pstepPickup, t.pstepPicked] : [t.pstepOrdered, t.pstepTransit, t.pstepToday, t.pstepDelivered];
     const at = { ordered: 0, in_transit: 1, out_for_delivery: 2, pickup: 2, problem: 2, delivered: 3 }[p.status] ?? 1;
     const problem = p.status === "problem";
@@ -3849,13 +3918,14 @@ class FriedaPostfachPanel extends HTMLElement {
           .join("")}</select><button class="secondary small" data-action="fy-parcel-merge" data-id="${esc(p.id)}" ${s.busy ? "disabled" : ""}>${esc(t.fyMerge)}</button></label>`
       : "";
     const senders = (p.senders || []).join(", ");
+    const shopName = `<label class="fy-merge"><span>${esc(t.fyShopName)}</span><input id="fy-shop-${esc(p.id)}" type="text" maxlength="60" value="${esc(p.shop_set ? p.shop : "")}" placeholder="${esc(p.shop || t.fyShopPlaceholder)}" autocomplete="off"><button class="secondary small" data-action="fy-parcel-shop" data-id="${esc(p.id)}" ${s.busy ? "disabled" : ""}>${esc(t.fyShopSave)}</button></label>`;
     const contents = (p.items || []).length
       ? `<div class="fy-contents"><h4>${ico(p.items_from === "order" ? "cart-outline" : "package-variant")}${esc(p.items_from === "order" ? t.fyItemsOrder : t.fyItems)}</h4>
           <ul>${p.items.map((i) => `<li><span class="q">${esc(i.qty)} ×</span> <span class="nm">${esc(i.name)}</span>${i.price ? ` <span class="pr">${esc(i.price)}</span>` : ""}</li>`).join("")}</ul>
           ${p.items_more ? `<p class="muted">${esc(fmt(t.fyItemsMore, p.items_more))}</p>` : ""}${p.items_from === "order" ? `<p class="muted">${esc(t.fyItemsOrderHint)}</p>` : ""}</div>`
       : "";
-    return `<div class="fy-where">${contents}<p class="muted">${esc(t.fyWhereHint)}</p><ul class="thread">${sources}</ul>${merge}
-      <div class="actionsbar">${p.status === "in_transit" || p.status === "out_for_delivery" || p.status === "pickup" || p.status === "problem" ? `<button class="secondary small" data-action="fy-parcel-arrived" data-id="${esc(p.id)}">${esc(t.fyMarkArrived)}</button>` : ""}<button class="secondary small" data-action="fy-parcel-ignore" data-id="${esc(p.id)}">${esc(t.fyNoParcel)}</button>
+    return `<div class="fy-where">${contents}<p class="muted">${esc(t.fyWhereHint)}</p><ul class="thread">${sources}</ul>${shopName}${merge}
+      <div class="actionsbar">${["in_transit", "out_for_delivery", "pickup", "problem", "return_received"].includes(p.status) ? `<button class="secondary small" data-action="fy-parcel-arrived" data-id="${esc(p.id)}">${esc(t.fyMarkArrived)}</button>` : ""}<button class="secondary small" data-action="fy-parcel-ignore" data-id="${esc(p.id)}">${esc(t.fyNoParcel)}</button>
         ${senders ? `<button class="secondary small danger" data-action="fy-parcel-ignore" data-id="${esc(p.id)}" data-sender="1" data-who="${esc(senders)}">${esc(fmt(t.fyNeverFrom, senders))}</button>` : ""}</div></div>`;
   }
 
@@ -4342,6 +4412,25 @@ class FriedaPostfachPanel extends HTMLElement {
           await this._fyCall({ type: "friedafetch_mail/insights/parcel", action: "ignore", parcel_id: el.dataset.id, sender }, null, text);
         },
         "fy-parcel-arrived": () => this._fyCall({ type: "friedafetch_mail/insights/parcel", action: "arrived", parcel_id: el.dataset.id }, null, this.t.fyDone_arrived),
+        "fy-parcel-ask": () => {
+          const p = (this._s.insights?.parcels || []).find((x) => x.id === el.dataset.id);
+          if (p) this._askShop(p);
+        },
+        "fy-parcel-join": () =>
+          this._fyCall({ type: "friedafetch_mail/insights/parcel", action: "merge", parcel_id: el.dataset.id, into: el.dataset.into }, null, this.t.fyDone_merge),
+        "fy-parcel-shop": () => {
+          const input = this.shadowRoot.getElementById(`fy-shop-${el.dataset.id}`);
+          return this._fyCall({ type: "friedafetch_mail/insights/parcel", action: "shop", parcel_id: el.dataset.id, name: (input?.value || "").trim() }, null, this.t.fyDone_shop);
+        },
+        "fy-copy": async () => {
+          try {
+            await navigator.clipboard.writeText(el.dataset.v || "");
+            el.setAttribute("aria-label", this.t.fyCopied);
+            el.classList.add("copied");
+          } catch (err) {
+            /* no clipboard (an insecure page): the code stays readable */
+          }
+        },
         "fy-parcel-waiting": () => this._fyCall({ type: "friedafetch_mail/insights/parcel", action: "waiting", parcel_id: el.dataset.id }, null, this.t.fyDone_waiting),
         "fy-track": () => openWeb(el.dataset.url),
         // a new rule for mails like this one: the sender as its condition, to be changed in the editor

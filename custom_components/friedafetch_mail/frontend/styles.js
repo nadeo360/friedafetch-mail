@@ -652,6 +652,15 @@ export const STYLE = `
   .fy-quiet-acts { display: inline-flex; align-items: center; gap: 8px; }
   .fy-quiet.assumed { background: color-mix(in srgb, var(--success-color, #43a047) 9%, transparent); }
   .fy-quiet.assumed > ha-icon { color: var(--frieda-text-ok); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .fy-quiet.guess { background: color-mix(in srgb, var(--primary-color) 7%, transparent); }
+  .fy-quiet.guess > ha-icon { color: var(--primary-color); }
+  .fy-place { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; padding: 8px 10px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--primary-color) 6%, transparent); --mdc-icon-size: 16px; }
+  .fy-place > span { display: grid; gap: 1px; flex: 1 1 160px; min-width: 0; }
+  .fy-place .ib { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+  .fy-place .copied ha-icon { color: var(--frieda-text-ok); }
+  .ai-cat .tx .fy-place .muted, .ai-cat .tx .fy-live span { white-space: normal; overflow: visible; }
+  .fy-live { display: flex; align-items: flex-start; gap: 5px; margin-top: 4px; font-size: 12.5px; --mdc-icon-size: 14px; }
   .fy-items ha-icon { flex: none; margin-top: 1px; color: var(--secondary-text-color); }
   .fy-items span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .fy-items.ordered { color: var(--secondary-text-color); }

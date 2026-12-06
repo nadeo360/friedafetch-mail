@@ -66,11 +66,12 @@ def test_opened_and_turned_the_tabs_share_the_title_row(browser, site) -> None:
 def test_a_parcel_without_news_asks_and_learns(open_panel) -> None:
     panel = open_panel("postfach", "tab=foryou")
     panel.js("el._setTab('foryou'); await wait(600);")
-    assert panel.text(".fy-quiet:not(.assumed) > span") == "Seit 6 Tagen keine Neuigkeit – angekommen?"
+    asking = ".fy-quiet:not(.assumed):not(.late):not(.guess)"  # late, a guessed shop and a refund ask other things
+    assert panel.text(f"{asking} > span") == "Seit 6 Tagen keine Neuigkeit – angekommen?"
     assert panel.text(".fy-quiet.assumed > span") == "Teeversand meldet keine Zustellung"
     assert panel.text('[data-widget="fy-parcels"] .subbar .muted') == "Ohne Zustellmeldung: tee.example"
-    panel.click('.fy-quiet [data-action="fy-parcel-arrived"]', 600)  # it came: delivered, and the shop is learned
-    assert panel.count(".fy-quiet:not(.assumed)") == 0
+    panel.click(f'{asking} [data-action="fy-parcel-arrived"]', 600)  # it came: delivered, and the shop is learned
+    assert panel.text(f"{asking} > span") == "Seit 15 Tagen beim Shop – ist das Geld da?"  # only the return asks now
     assert panel.js("return el._s.insights.parcel_silent;") == ["tee.example", "huellen.example"]
     assert panel.text(".undobar .ut") == "Als angekommen vermerkt"
     panel.click('.fy-quiet.assumed [data-action="fy-parcel-waiting"]', 600)  # "still missing": on its way again

@@ -1260,7 +1260,8 @@ async def ws_insights_unsubscribe(
         vol.Required("type"): f"{DOMAIN}/insights/parcel",
         vol.Optional("entry_id"): str,
         vol.Required("parcel_id"): vol.All(str, vol.Length(min=1, max=40)),
-        vol.Required("action"): vol.In(("merge", "split", "ignore", "arrived", "waiting")),
+        vol.Required("action"): vol.In(("merge", "split", "ignore", "arrived", "waiting", "shop")),
+        vol.Optional("name"): vol.All(str, vol.Length(max=60)),
         vol.Optional("into"): vol.All(str, vol.Length(min=1, max=40)),
         vol.Optional("message_id"): vol.All(str, vol.Length(min=1, max=300)),
         vol.Optional("sender", default=False): bool,
@@ -1272,8 +1273,8 @@ async def ws_insights_unsubscribe(
 async def ws_insights_parcel(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """A parcel corrected by hand: merged into another, a mail split off, not a parcel (also never from a sender), or
-    arrived / still missing (for shops that never write on delivery)."""
+    """A parcel corrected by hand: merged into another, a mail split off, not a parcel (also never from a sender),
+    arrived / still missing (for shops that never write on delivery), or its shop named."""
     insights = _insights(hass, msg.get("entry_id"))
     if msg["action"] == "merge":
         if not msg.get("into"):
@@ -1287,6 +1288,8 @@ async def ws_insights_parcel(
         await insights.async_parcel_arrived(msg["parcel_id"])
     elif msg["action"] == "waiting":
         await insights.async_parcel_waiting(msg["parcel_id"])
+    elif msg["action"] == "shop":
+        await insights.async_parcel_shop(msg["parcel_id"], str(msg.get("name") or ""))
     else:
         await insights.async_parcel_ignore(msg["parcel_id"], sender=msg["sender"])
     connection.send_result(msg["id"], await insights.async_get())

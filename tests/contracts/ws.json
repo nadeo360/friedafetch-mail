@@ -323,12 +323,16 @@
   "parcel_ignored": [
    "str"
   ],
+  "parcel_live": "null",
+  "parcel_live_error": "null",
   "parcel_silent": [],
   "parcels": [
    {
     "arrived": "null",
+    "ask_to": "null|str",
     "carrier": "null|str",
     "eta": "null|str",
+    "eta_guess": "null",
     "id": "str",
     "items": [
      {
@@ -339,14 +343,20 @@
     ],
     "items_from": "null|str",
     "items_more": "num",
+    "kind": "str",
+    "late": "null",
     "link": "str",
+    "live": "null",
     "number": "null|str",
     "order": "null|str",
+    "place": "null",
     "quiet": "null",
     "senders": [
      "str"
     ],
-    "shop": "null|str",
+    "shop": "str",
+    "shop_guess": "null",
+    "shop_set": "bool",
     "sources": [
      {
       "date": "str",
@@ -357,6 +367,7 @@
       "message_id": "str",
       "number": "null|str",
       "order": "null|str",
+      "place": "null",
       "shop_hint": "null|str",
       "status": "str",
       "subject": "str"
@@ -502,12 +513,16 @@
   "parcel_ignored": [
    "str"
   ],
+  "parcel_live": "null",
+  "parcel_live_error": "null",
   "parcel_silent": [],
   "parcels": [
    {
     "arrived": "null",
+    "ask_to": "null|str",
     "carrier": "null|str",
     "eta": "null|str",
+    "eta_guess": "null",
     "id": "str",
     "items": [
      {
@@ -518,14 +533,20 @@
     ],
     "items_from": "null|str",
     "items_more": "num",
+    "kind": "str",
+    "late": "null",
     "link": "str",
+    "live": "null",
     "number": "null|str",
     "order": "null|str",
+    "place": "null",
     "quiet": "null",
     "senders": [
      "str"
     ],
-    "shop": "null|str",
+    "shop": "str",
+    "shop_guess": "null",
+    "shop_set": "bool",
     "sources": [
      {
       "date": "str",
@@ -536,6 +557,7 @@
       "message_id": "str",
       "number": "null|str",
       "order": "null|str",
+      "place": "null",
       "shop_hint": "null|str",
       "status": "str",
       "subject": "str"
@@ -651,12 +673,16 @@
   "parcel_ignored": [
    "str"
   ],
+  "parcel_live": "null",
+  "parcel_live_error": "null",
   "parcel_silent": [],
   "parcels": [
    {
     "arrived": "null",
+    "ask_to": "null|str",
     "carrier": "null|str",
     "eta": "null|str",
+    "eta_guess": "null",
     "id": "str",
     "items": [
      {
@@ -667,14 +693,20 @@
     ],
     "items_from": "null|str",
     "items_more": "num",
+    "kind": "str",
+    "late": "null",
     "link": "str",
+    "live": "null",
     "number": "null|str",
     "order": "null|str",
+    "place": "null",
     "quiet": "null",
     "senders": [
      "str"
     ],
-    "shop": "null|str",
+    "shop": "str",
+    "shop_guess": "null",
+    "shop_set": "bool",
     "sources": [
      {
       "date": "str",
@@ -685,6 +717,7 @@
       "message_id": "str",
       "number": "null|str",
       "order": "null|str",
+      "place": "null",
       "shop_hint": "null|str",
       "status": "str",
       "subject": "str"

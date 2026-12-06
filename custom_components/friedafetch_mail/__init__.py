@@ -12,6 +12,7 @@ from homeassistant.core import Event, HomeAssistant, ServiceCall, ServiceRespons
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later, async_track_time_change, async_track_time_interval
 from homeassistant.helpers.service import async_register_admin_service
@@ -43,10 +44,11 @@ _LOGGER = logging.getLogger(__name__)
 # prefix of the notification buttons: FRIEDA_POSTFACH_<seen|archive>_<rating id>, FRIEDA_POSTFACH_event_<proposal id>
 NOTIFY_ACTION = "FRIEDA_POSTFACH_"
 STATE_INTERVAL = timedelta(minutes=10)  # read/flagged of the activity's inbox mails, besides pushes
+PARCELS_INTERVAL = timedelta(minutes=30)  # reminders (pick-up, overdue) and DHL's live status
 INSIGHTS_INTERVAL = timedelta(hours=3)  # waiting for a reply, subscriptions (the tab "For you")
 WEEKLY_AT = (18, 0)  # the weekly review, unless the daily overview has a time
 
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.CALENDAR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type PostfachConfigEntry = ConfigEntry[Any]
@@ -364,6 +366,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
         entry.async_create_background_task(hass, run(), "frieda_postfach_insights_refresh")
 
     entry.async_on_unload(async_track_time_interval(hass, _refresh_insights, INSIGHTS_INTERVAL))
+
+    @callback
+    def _parcels_tick(*_: Any) -> None:
+        async def run() -> None:
+            try:
+                await for_you.async_parcels_tick(async_get_clientsession(hass))
+            except Exception as err:  # noqa: BLE001 - never break the integration
+                _LOGGER.debug("Parcels: the half-hourly look failed: %s", err)
+
+        entry.async_create_background_task(hass, run(), "frieda_postfach_parcels")
+
+    entry.async_on_unload(async_track_time_interval(hass, _parcels_tick, PARCELS_INTERVAL))
     entry.async_on_unload(async_call_later(hass, 60, _refresh_insights))
     weekly = _parse_clock(opts.get(CONF_DIGEST_TIME)) or WEEKLY_AT
 

@@ -17,6 +17,7 @@ Everything is worked out locally from the activity, the mailbox and the contacts
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
 import hashlib
 import json
@@ -36,8 +37,10 @@ from homeassistant.util import dt as dt_util
 from custom_components.friedafetch.mail import MailboxNotFound, MailError
 
 from . import packages as shipping
+from . import tracking
 from .activity import TRASH, TRASH_NAMES, _ts
 from .const import (
+    CONF_DHL_API_KEY,
     CONF_EVENTS_CALENDAR,
     CONF_FOLLOWUP_DAYS,
     CONF_VIP_GROUPS,
@@ -66,6 +69,7 @@ UNDO_FIELDS = (
     "parcel_ignored",
     "parcel_silent",
     "parcel_fixes",
+    "parcel_learn",
 )
 UNSUB_GRACE = timedelta(days=3)  # a sender may still send for a few days after unsubscribing
 SECOND_LEVEL = {
@@ -92,22 +96,33 @@ SUBS_EVERY = 6 * 3600
 VIP_EVERY = 6 * 3600  # the contact groups are read again after this
 MAX_DISMISSED = 300
 PACKAGE_DAYS = 21  # shipping mails of these days are read; a parcel without news for so long is forgotten
-PACKAGE_DELIVERED_DAYS = 2  # a delivered parcel stays on the list this long
+PACKAGE_DELIVERED_DAYS = 1  # a delivered parcel (or a refunded return) stays on the list this long
 # Some shops (and carriers without an account) write when a parcel leaves, never when it arrives. A parcel on its way
 # goes quiet when nothing came for so long: 4 days without an expected day, 2 days after the day it was due, the day
 # after "arrives today". Frieda then asks; for a shop the user confirmed once, it takes the parcel as delivered.
 PACKAGE_QUIET_DAYS = 4
 PACKAGE_QUIET_AFTER_ETA = 2
 PACKAGE_WAIT_DAYS = 3  # "still missing": asked again after these days
+PACKAGE_REFUND_DAYS = 14  # a return the shop received: Frieda asks whether the money came after these days
+PACKAGE_GUESS_DAYS = 14  # an order this many days before a carrier's mail may be the parcel's shop
+LEARN_SAMPLES = 30  # delivery times kept per carrier and per shop (the newest)
+LEARN_KEYS = 80
+LIVE_EVERY = 1800  # seconds between two looks at DHL's live status (with the user's own API key)
+LIVE_PER_LOOK = 8  # DHL parcels asked per look (the free key allows 250 requests a day)
 PACKAGE_READS = 40  # shipping mails read per look (each once)
 MAX_PARSED = 1000
 MAX_FIXES = 200  # corrections of parcels by hand, kept by their mails' Message-IDs
 SOURCE_FIELDS = (
     "message_id", "subject", "date", "status", "carrier", "numbers", "order", "eta", "window", "shop", "shop_hint",
-    "domain", "items", "more", "mailbox", "uid", "matched",
+    "domain", "items", "more", "mailbox", "uid", "matched", "place", "kind", "sender",
 )  # fmt: skip
-PACKAGE_ORDER = {"out_for_delivery": 0, "pickup": 1, "problem": 2, "in_transit": 3, "ordered": 4, "delivered": 5}
-NOT_ON_THE_WAY = ("delivered", "ordered")  # not counted as parcels on their way
+PACKAGE_ORDER = {
+    "out_for_delivery": 0, "pickup": 1, "problem": 2, "in_transit": 3, "return_started": 4, "return_received": 5,
+    "ordered": 6, "refunded": 7, "delivered": 8,
+}  # fmt: skip
+# not counted as parcels on their way
+NOT_ON_THE_WAY = ("delivered", "ordered", *shipping.RETURN_STATUSES)
+DONE = ("delivered", "refunded")  # finished: they leave the list after a day
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 AUTOMATED = re.compile(
     r"(^|[._+-])(no-?reply|do-?not-?reply|donotreply|noreply|notifications?|notify|mailer-daemon|postmaster|bounces?|"
@@ -126,6 +141,50 @@ def _now_iso() -> str:
 
 def _imap_date(day: date) -> str:
     return f"{day.day:02d}-{_IMAP_MONTHS[day.month - 1]}-{day.year}"
+
+
+def _number_keys(numbers: list[str]) -> list[str]:
+    """A tracking number is the same parcel whatever carrier names it (Post AT hands JJATA… to DHL)."""
+    return [f"n:{str(n).upper()}" for n in numbers]
+
+
+def _order_key(info: dict[str, Any]) -> str:
+    """An order and its return are two things: a return's mails join the return, not the delivered parcel."""
+    prefix = "return" if info.get("kind") == "return" else "order"
+    return f"{prefix}:{info.get('domain')}:{info.get('order')}"
+
+
+def _same_shop(hint: str, p: dict[str, Any]) -> bool:
+    for name in (p.get("shop_set"), p.get("shop"), p.get("shop_hint")):
+        key = shipping.shop_key(name)
+        if key and (hint in key or key in hint):
+            return True
+    return False
+
+
+def _learn_keys(p: dict[str, Any]) -> list[str]:
+    keys = []
+    shop = p.get("shop_domain") or shipping.shop_key(p.get("shop_set") or p.get("shop_hint"))
+    if shop:
+        keys.append(f"shop:{shop}")
+    if p.get("carrier"):
+        keys.append(f"carrier:{p['carrier']}")
+    return keys
+
+
+def _late_days(p: dict[str, Any], today: date) -> int | None:
+    """Days after the expected day for a parcel still on its way; None when it is not late."""
+    if p.get("status") not in ("in_transit", "out_for_delivery", "problem") or not p.get("eta"):
+        return None
+    try:
+        due = date.fromisoformat(str(p["eta"]))
+    except ValueError:
+        return None
+    return (today - due).days if today > due else None
+
+
+def _done_for(p: dict[str, Any]) -> str:
+    return "refunded" if p.get("kind") == "return" else "delivered"
 
 
 def _id(*parts: Any) -> str:
@@ -234,6 +293,10 @@ class Insights:
         # corrections by hand (merge, split, not a parcel, arrived, not yet) by Message-ID: they hold when the
         # shipping mails are read again (when the patterns learned more), not only for the parcels of today
         self.parcel_fixes: list[dict[str, Any]] = []
+        # learned delivery times: "carrier:dhl" / "shop:zotter.at" -> {first Message-ID of a parcel: days}
+        self.parcel_learn: dict[str, dict[str, int]] = {}
+        self._live_at = 0.0
+        self.live_error: str | None = None  # "auth": DHL refused the key; "limited": too many requests today
         self.weeks: dict[str, dict[str, Any]] = {}  # ISO week -> its numbers (for the trend lines)
         self._undo: dict[str, Any] | None = None  # the last dismissal or parcel correction, for "Undo" (memory only)
         self._last_uid: int | None = None
@@ -260,6 +323,7 @@ class Insights:
         self.parcel_ignored = list(data.get("parcel_ignored") or [])
         self.parcel_silent = list(data.get("parcel_silent") or [])
         self.parcel_fixes = list(data.get("parcel_fixes") or [])
+        self.parcel_learn = {str(k): dict(v) for k, v in (data.get("parcel_learn") or {}).items()}
         self.weeks = dict(data.get("weeks") or {})
         if data.get("parser") != shipping.PARSER:
             # the patterns learned more: the shipping mails of the last weeks are read again with them
@@ -285,6 +349,7 @@ class Insights:
             "parcel_ignored": self.parcel_ignored,
             "parcel_silent": self.parcel_silent,
             "parcel_fixes": self.parcel_fixes[-MAX_FIXES:],
+            "parcel_learn": dict(list(self.parcel_learn.items())[-LEARN_KEYS:]),
             "last_uid": self._last_uid,
             "validity": self._validity,
         }
@@ -958,9 +1023,11 @@ class Insights:
             place = self._activity.where(item)
             if place is not None and self._parcel_candidate(summary):
                 found.append((place[0], {**summary, "uid": place[1]}))
-        if found:
-            async with self._lock:
+        async with self._lock:
+            if found:
                 await self._read_parcels(found, fire=True)
+            if self._remind():
+                await self._save()
 
     async def _read_parcels(self, candidates: list[tuple[str, dict[str, Any]]], *, fire: bool) -> None:
         """Read the shipping mails (newest last) and merge what they say into the parcels."""
@@ -1002,17 +1069,24 @@ class Insights:
             return found
         sent = dt_util.parse_datetime(info["date"]) or dt_util.now()
 
+        kind = info.get("kind") or "parcel"
+
         def recent(p: dict[str, Any], days: int) -> bool:
             updated = dt_util.parse_datetime(p.get("updated") or "")
-            return p.get("status") != "delivered" and updated is not None and abs(sent - updated) < timedelta(days=days)
+            return (
+                p.get("status") not in DONE
+                and (p.get("kind") or "parcel") == kind
+                and updated is not None
+                and abs(sent - updated) < timedelta(days=days)
+            )
 
-        hint = str(info.get("shop_hint") or "").lower()
+        hint = shipping.shop_key(info.get("shop_hint"))
         if hint:
             named = [
                 p
                 for p in self.packages
                 if recent(p, 10)
-                and hint in str(p.get("shop") or "").lower()
+                and _same_shop(hint, p)
                 and (not p.get("number") or p.get("carrier") == info["carrier"])
             ]
             if named:
@@ -1063,10 +1137,11 @@ class Insights:
         return changed
 
     def _merge_parcel(self, info: dict[str, Any], *, fire: bool, text: str = "") -> bool:
-        number_keys = [f"{info['carrier']}:{n}" for n in info["numbers"]]
+        info.setdefault("kind", "parcel")
+        number_keys = _number_keys(info["numbers"])
         keys = list(number_keys)
         if info.get("order"):
-            keys.append(f"order:{info['domain']}:{info['order']}")
+            keys.append(_order_key(info))
         if not keys:
             keys = [f"mail:{info['message_id']}"]
         parcel = self._same_parcel(info, keys)
@@ -1090,6 +1165,7 @@ class Insights:
         if parcel is None:
             parcel = {
                 "id": _id(*keys),
+                "kind": info["kind"],
                 "keys": [],
                 "carrier": None,
                 "number": None,
@@ -1115,10 +1191,19 @@ class Insights:
         if info.get("shop") and not parcel.get("shop_domain"):
             parcel["shop_domain"] = info["domain"]  # the shop's address: its order page
         parcel["number"] = parcel["number"] or (info["numbers"][0] if info["numbers"] else None)
+        parcel["shop_hint"] = parcel.get("shop_hint") or info.get("shop_hint")
         if info["date"] < parcel["updated"]:
             return False  # an older mail: it only adds what was missing
+        if info.get("carrier") and set(number_keys) & set(parcel["keys"]):
+            parcel["carrier"] = info["carrier"]  # handed over (Post AT → DHL): the newest carrier delivers it
+        if info.get("shop_hint"):
+            parcel["shop_hint"] = info["shop_hint"]
         before = parcel["status"]
         parcel.update(status=info["status"], subject=info["subject"], updated=info["date"])
+        if info.get("place") or info["status"] != before:
+            parcel["place"] = info.get("place")  # where it is (pick-up) or was left; a new status forgets the old one
+        if info["status"] in DONE and before not in DONE:
+            self._learn(parcel, info["date"])
         if info.get("eta"):
             parcel["eta"] = info["eta"]
         if info.get("window") or info.get("eta"):
@@ -1126,21 +1211,156 @@ class Insights:
         if info["status"] == "delivered":
             parcel["window"] = None
         if fire and info["status"] != before:
-            self._hass.bus.async_fire(
-                EVENT_PACKAGE,
-                {
-                    "account": self.account,
-                    "entry_id": self._entry_id,
-                    "status": info["status"],
-                    "previous": before,
-                    **{
-                        k: v
-                        for k, v in self.parcel_view(parcel).items()
-                        if k not in ("id", "status", "sources", "senders")
-                    },
-                },
-            )
+            self._fire(parcel, info["status"], before)
         return True
+
+    async def async_parcels_tick(self, session: Any) -> None:
+        """Every half hour: reminders (last day to pick up, overdue), and DHL's live status when a key is set."""
+        await self.async_load()
+        async with self._lock:
+            changed = self._remind()
+            key = str(self.opts.get(CONF_DHL_API_KEY) or "").strip()
+            if key and time.time() - self._live_at >= LIVE_EVERY:
+                self._live_at = time.time()
+                changed |= await self._live(session, key)
+            if changed:
+                await self._save()
+
+    async def _live(self, session: Any, key: str) -> bool:
+        """Ask DHL for its open parcels (the longest unasked first); a newer status than the mails' counts."""
+        todo = [
+            p
+            for p in self.packages
+            if p.get("carrier") == "dhl"
+            and p.get("number")
+            and p.get("status") not in DONE
+            and p.get("kind") != "return"
+        ]
+        todo.sort(key=lambda p: str((p.get("live") or {}).get("checked") or ""))
+        changed = False
+        for p in todo[:LIVE_PER_LOOK]:
+            try:
+                found = await tracking.async_dhl(session, key, str(p["number"]), "de" if self._de else "en")
+            except tracking.TrackingError as err:
+                self.live_error = "auth" if err.auth else "limited" if err.limited else "failed"
+                _LOGGER.debug("Parcels: DHL's live status failed: %s", err)
+                if err.auth or err.limited:
+                    break
+                continue
+            self.live_error = None
+            checked = dt_util.now().isoformat(timespec="seconds")
+            p["live"] = {"checked": checked, **({k: found.get(k) for k in ("text", "at")} if found else {})}
+            changed = True
+            at = dt_util.parse_datetime(str((found or {}).get("at") or ""))
+            updated = dt_util.parse_datetime(str(p.get("updated") or ""))
+            if not found or not found.get("status") or at is None or (updated is not None and at <= updated):
+                continue  # the mails know as much
+            before = p.get("status")
+            p.update(status=found["status"], updated=at.isoformat(timespec="seconds"))
+            if found.get("eta"):
+                p["eta"], p["window"] = found["eta"], found.get("window")
+            if found["status"] in DONE:
+                p["window"] = None
+                if before not in DONE:
+                    self._learn(p, p["updated"])
+            if found["status"] != before:
+                self._fire(p, found["status"], before)
+        return changed
+
+    def _fire(self, parcel: dict[str, Any], status: str, before: str | None, **extra: Any) -> None:
+        self._hass.bus.async_fire(
+            EVENT_PACKAGE,
+            {
+                "account": self.account,
+                "entry_id": self._entry_id,
+                "status": status,
+                "previous": before,
+                **{
+                    k: v
+                    for k, v in self.parcel_view(parcel).items()
+                    if k not in ("id", "status", "sources", "senders", "place", "ask_to")
+                },
+                **extra,
+            },
+        )
+
+    def _remind(self) -> bool:
+        """Once per parcel and occasion: the last day to pick a parcel up has come, a parcel is overdue. Fired as
+        `friedafetch_mail_package` with `reminder` (for automations: a push, a light at the door)."""
+        today = dt_util.now().date()
+        changed = False
+        for p in self.packages:
+            told = list(p.get("told") or [])
+            place = p.get("place") or {}
+            tag = None
+            if p.get("status") == "pickup" and place.get("until"):
+                with contextlib.suppress(ValueError):
+                    if date.fromisoformat(str(place["until"])) <= today + timedelta(days=1):
+                        tag = f"pickup_due:{place['until']}"
+            elif (late := _late_days(p, today)) is not None and late >= 1:
+                tag = f"late:{p.get('eta')}"
+            if tag and tag not in told:
+                p["told"] = [*told, tag][-6:]
+                self._fire(p, str(p.get("status")), p.get("status"), reminder=tag.split(":", 1)[0])
+                changed = True
+        return changed
+
+    def _learn(self, parcel: dict[str, Any], delivered: str) -> None:
+        """How many days a parcel took from its first shipping mail to its delivery, per carrier and per shop."""
+        sources = sorted(parcel.get("sources") or [], key=lambda x: str(x.get("date") or ""))
+        shipped = next((x for x in sources if x.get("status") in ("in_transit", "out_for_delivery", "pickup")), None)
+        start = dt_util.parse_datetime(str((shipped or {}).get("date") or ""))
+        end = dt_util.parse_datetime(str(delivered or ""))
+        if (parcel.get("kind") or "parcel") != "parcel" or start is None or end is None or not sources:
+            return
+        days = (dt_util.as_local(end).date() - dt_util.as_local(start).date()).days
+        if not 0 <= days <= 30:
+            return
+        first = str(sources[0].get("message_id") or parcel["id"])
+        for key in _learn_keys(parcel):
+            seen = self.parcel_learn.pop(key, {})  # popped and put back: the newest keys come last
+            seen[first] = days
+            self.parcel_learn[key] = dict(list(seen.items())[-LEARN_SAMPLES:])
+
+    def _guess_eta(self, parcel: dict[str, Any]) -> str | None:
+        """The expected day of a parcel on its way without one: its first shipping mail plus the usual days of its
+        shop (else its carrier), once Frieda saw at least two deliveries."""
+        if parcel.get("status") != "in_transit" or parcel.get("eta") or (parcel.get("kind") or "parcel") != "parcel":
+            return None
+        sources = sorted(parcel.get("sources") or [], key=lambda x: str(x.get("date") or ""))
+        shipped = next((x for x in sources if x.get("status") == "in_transit"), None)
+        start = dt_util.parse_datetime(str((shipped or {}).get("date") or ""))
+        if start is None:
+            return None
+        for key in _learn_keys(parcel):
+            days = sorted((self.parcel_learn.get(key) or {}).values())
+            if len(days) >= 2:
+                guess = dt_util.as_local(start).date() + timedelta(days=days[len(days) // 2])
+                return max(guess, dt_util.now().date()).isoformat()
+        return None
+
+    def _shop_guess(self, parcel: dict[str, Any]) -> dict[str, Any] | None:
+        """A carrier's parcel without a shop: the one open order of the days before it (to join with a tap)."""
+        if parcel.get("shop") or parcel.get("shop_set") or parcel.get("shop_hint") or parcel.get("kind") == "return":
+            return None
+        first = dt_util.parse_datetime(str(((parcel.get("sources") or [{}])[0]).get("date") or ""))
+        if first is None:
+            return None
+        found = []
+        for o in self.packages:
+            when = dt_util.parse_datetime(str(o.get("updated") or ""))
+            if (
+                o is parcel
+                or not o.get("shop")
+                or o.get("number")
+                or o.get("status") in DONE
+                or (o.get("kind") or "parcel") != "parcel"
+                or when is None
+                or not timedelta(days=-2) < first - when < timedelta(days=PACKAGE_GUESS_DAYS)
+            ):
+                continue
+            found.append(o)
+        return {"id": found[0]["id"], "shop": found[0]["shop"]} if len(found) == 1 else None
 
     def _prune_parcels(self) -> None:
         now = dt_util.now()
@@ -1150,7 +1370,7 @@ class Insights:
             age = now - updated if updated is not None else timedelta(days=999)
             if age > timedelta(days=PACKAGE_DAYS):
                 continue
-            if p.get("status") == "delivered" and age > timedelta(days=PACKAGE_DELIVERED_DAYS):
+            if p.get("status") in DONE and age > timedelta(days=PACKAGE_DELIVERED_DAYS):
                 continue
             quiet = self._quiet_from(p)
             if quiet is not None and self._silent(p) and now - quiet > timedelta(days=PACKAGE_DELIVERED_DAYS):
@@ -1163,6 +1383,10 @@ class Insights:
         """From when a parcel on its way counts as quiet (no news for longer than expected); None: not on its way."""
         status = p.get("status")
         updated = dt_util.parse_datetime(p.get("updated") or "")
+        if status == "return_received" and updated is not None:
+            start = updated + timedelta(days=PACKAGE_REFUND_DAYS)  # the money should be there by now
+            waiting = dt_util.parse_datetime(p.get("waiting") or "")
+            return max(start, waiting + timedelta(days=PACKAGE_WAIT_DAYS)) if waiting is not None else start
         if status not in ("in_transit", "out_for_delivery") or updated is None:
             return None
         if status == "out_for_delivery":
@@ -1181,7 +1405,7 @@ class Insights:
         return start
 
     def _silent(self, p: dict[str, Any]) -> bool:
-        return bool(p.get("shop_domain")) and p["shop_domain"] in self.parcel_silent
+        return p.get("kind") != "return" and bool(p.get("shop_domain")) and p["shop_domain"] in self.parcel_silent
 
     def _quiet_view(self, p: dict[str, Any], view: dict[str, Any], now: datetime) -> dict[str, Any]:
         """A quiet parcel: from a shop that never writes on delivery it counts as delivered, else Frieda asks."""
@@ -1206,19 +1430,24 @@ class Insights:
             return
         keys: list[str] = []
         for x in sources:
-            keys += [f"{x.get('carrier')}:{n}" for n in x.get("numbers") or []]
+            keys += _number_keys(x.get("numbers") or [])
             if x.get("order"):
-                keys.append(f"order:{x.get('domain')}:{x['order']}")
+                keys.append(_order_key(x))
             keys.append(f"mail:{x.get('message_id')}")
         first = lambda key: next((x.get(key) for x in sources if x.get(key)), None)  # noqa: E731
         newest = sources[-1]
         with_eta = [x for x in sources if x.get("eta")]
         numbers = [n for x in sources for n in x.get("numbers") or []]
         shop_source = next((x for x in sources if x.get("shop")), None)
+        with_carrier = [x for x in sources if x.get("carrier") and x.get("numbers")]
+        hints = [x.get("shop_hint") for x in sources if x.get("shop_hint")]
         parcel.update(
+            kind=newest.get("kind") or "parcel",
+            place=newest.get("place"),
+            shop_hint=hints[-1] if hints else None,
             keys=list(dict.fromkeys(keys)),
             mails=[x.get("message_id") for x in sources][-10:],
-            carrier=first("carrier"),
+            carrier=with_carrier[-1].get("carrier") if with_carrier else first("carrier"),
             number=numbers[0] if numbers else None,
             shop=shop_source.get("shop") if shop_source else None,
             shop_domain=shop_source.get("domain") if shop_source else None,
@@ -1335,17 +1564,22 @@ class Insights:
                     if {x.get("message_id") for x in parcel.get("sources") or []} <= set(mails):
                         self.packages.remove(parcel)  # only the mails the user saw: a new mail may be a parcel
                         changed = True
+            elif op == "shop":
+                for parcel in holding(mails):
+                    if parcel.get("shop_set") != fix.get("name"):
+                        parcel["shop_set"] = fix.get("name") or None
+                        changed = True
             elif op in ("arrived", "waiting"):
                 at = dt_util.parse_datetime(str(fix.get("at") or ""))
                 for parcel in holding(mails):
                     updated = dt_util.parse_datetime(str(parcel.get("updated") or ""))
                     if at is None or (updated is not None and updated > at):
                         continue  # a newer mail of the parcel tells more than the old answer
-                    if op == "arrived" and parcel.get("status") != "delivered":
-                        parcel.update(status="delivered", window=None, arrived="you")
+                    if op == "arrived" and parcel.get("status") not in DONE:
+                        parcel.update(status=_done_for(parcel), window=None, arrived="you")
                         parcel.pop("waiting", None)
                         changed = True
-                    elif op == "waiting" and parcel.get("status") != "delivered" and not parcel.get("waiting"):
+                    elif op == "waiting" and parcel.get("status") not in DONE and not parcel.get("waiting"):
                         parcel["waiting"] = fix.get("at")
                         changed = True
         return changed
@@ -1374,13 +1608,35 @@ class Insights:
         shop = parcel.get("shop_domain")
         carriers = [d for _name, domains, _numbers, _url in shipping.CARRIERS.values() for d in domains]
         carrier = bool(shop) and any(shop == d or shop.endswith(f".{d}") for d in carriers)
-        if quiet is not None and dt_util.now() >= quiet and shop and not carrier and shop not in self.parcel_silent:
+        returned = parcel.get("kind") == "return"
+        if (
+            quiet is not None
+            and not returned
+            and dt_util.now() >= quiet
+            and shop
+            and not carrier
+            and shop not in self.parcel_silent
+        ):
             self.parcel_silent.append(shop)  # a carrier is never "silent": it writes for other shops' parcels
         self._fix("arrived", parcel)
-        parcel.update(
-            status="delivered", window=None, arrived="you", updated=dt_util.now().isoformat(timespec="seconds")
-        )
+        now = dt_util.now().isoformat(timespec="seconds")
+        if parcel.get("status") not in DONE:
+            self._learn(parcel, now)
+        parcel.update(status=_done_for(parcel), window=None, arrived="you", updated=now)
         parcel.pop("waiting", None)
+        self._remember(before)
+        await self._save()
+
+    async def async_parcel_shop(self, parcel_id: str, name: str) -> None:
+        """The shop of a parcel, named by the user (kept when the mails are read again); empty: Frieda's own."""
+        await self.async_load()
+        before = self._snapshot()
+        parcel = self._parcel(parcel_id)
+        name = re.sub(r"\s+", " ", name).strip()[:60]
+        self._fix("shop", parcel)
+        if self.parcel_fixes and self.parcel_fixes[-1].get("op") == "shop":
+            self.parcel_fixes[-1]["name"] = name
+        parcel["shop_set"] = name or None
         self._remember(before)
         await self._save()
 
@@ -1427,13 +1683,23 @@ class Insights:
         track = shipping.tracking_url(p.get("carrier"), p.get("number"))
         shop = None if track else shipping.shop_url(p.get("shop_domain"), p.get("order"))
         listed, more, kind = Insights.parcel_items(p)
+        senders = [str(x.get("sender") or "") for x in p.get("sources") or [] if x.get("shop")]
         return {
             "id": p["id"],
+            "kind": p.get("kind") or "parcel",
             "carrier": shipping.carrier_name(p.get("carrier")),
             "number": p.get("number"),
             "url": track or shop,
             "link": "carrier" if track else "shop" if shop else None,
-            "shop": p.get("shop"),
+            "shop": p.get("shop_set") or p.get("shop") or p.get("shop_hint"),
+            "shop_set": bool(p.get("shop_set")),
+            "place": p.get("place"),  # pick-up: {kind, name, address, code, until}; delivered: {kind}
+            "late": _late_days(p, dt_util.now().date()),
+            "live": {k: (p.get("live") or {}).get(k) for k in ("text", "at")}
+            if (p.get("live") or {}).get("text")
+            else None,  # days after the expected day, still on its way
+            # to ask the shop (a draft the user sends): its own address, not a no-reply one
+            "ask_to": next((a for a in reversed(senders) if a and not AUTOMATED.search(a)), None),
             "order": p.get("order"),
             "status": p.get("status"),
             "eta": p.get("eta"),
@@ -1454,6 +1720,7 @@ class Insights:
                     "order": x.get("order"),
                     "eta": x.get("eta"),
                     "shop_hint": x.get("shop_hint"),
+                    "place": (x.get("place") or {}).get("kind"),
                     "items": [str(i.get("name")) for i in x.get("items") or []],
                 }
                 for x in p.get("sources") or []
@@ -1464,7 +1731,12 @@ class Insights:
         """The parcels to show: on their way first, the expected day next; delivered ones for two days."""
         self._prune_parcels()
         now = dt_util.now()
-        listed = [self._quiet_view(p, self.parcel_view(p), now) for p in self.packages]
+        listed = [
+            self._quiet_view(
+                p, {**self.parcel_view(p), "eta_guess": self._guess_eta(p), "shop_guess": self._shop_guess(p)}, now
+            )
+            for p in self.packages
+        ]
         return sorted(listed, key=lambda p: (PACKAGE_ORDER.get(p["status"] or "", 9), p["eta"] or "9999", p["updated"]))
 
     # --------------------------------------------------------------- the week
@@ -1631,6 +1903,8 @@ class Insights:
             "parcels": self.parcels(),
             "parcel_ignored": list(self.parcel_ignored),
             "parcel_silent": list(self.parcel_silent),
+            "parcel_live": "on" if self.opts.get(CONF_DHL_API_KEY) else None,
+            "parcel_live_error": self.live_error,
             "vip": {
                 "groups": list(self.opts.get(CONF_VIP_GROUPS) or []),
                 "senders": len(parse_list(self.opts.get(CONF_VIP_SENDERS))),

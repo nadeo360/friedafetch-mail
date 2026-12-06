@@ -47,6 +47,10 @@ Frieda Postfach extends a Frieda account and inherits its security model
   http(s). The code is checked for what a Content Security Policy would forbid (a panel cannot set one: Home
   Assistant sends the headers), and browser tests put hostile subjects, names and links through every view.
 - **Undo tokens** carry 256 bits of randomness and are used once.
+- **Parcels stay local unless you add a DHL key:** parcels are read from mails with patterns, without AI. Only with
+  your own DHL API key (*Options → Parcels*) do the tracking numbers of open DHL parcels go to DHL's tracking API –
+  nothing else, at most 8 every 30 minutes. *Ask the shop* opens a draft in your mail app; Frieda sends nothing. The
+  pick-up code is shown in the panel only, never in sensor attributes, events or the assistant's tool.
 - **Admin only:** the panel and its websocket commands require an administrator.
 - **Events stay local but are recorded:** the events `friedafetch_mail_rule_matched`, `friedafetch_mail_rated` and
   `friedafetch_mail_important` carry subject and sender for automations. Like all events they are stored by Home
@@ -126,6 +130,11 @@ Frieda Postfach erweitert ein Frieda-Konto und übernimmt dessen Sicherheitsmode
   kann keine setzen: die Header sendet Home Assistant), und Browsertests schicken feindliche Betreffzeilen, Namen und
   Links durch jede Ansicht.
 - **Rückgängig-Token** tragen 256 Bit Zufall und gelten nur einmal.
+- **Pakete bleiben lokal, außer du trägst einen DHL-Schlüssel ein:** Pakete werden mit Mustern aus Mails gelesen,
+  ohne KI. Nur mit deinem eigenen DHL-API-Schlüssel (*Optionen → Pakete*) gehen die Sendungsnummern offener DHL-Pakete
+  an die Tracking-API von DHL – sonst nichts, höchstens 8 alle 30 Minuten. *Shop fragen* öffnet einen Entwurf in deinem
+  Mailprogramm; Frieda sendet nichts. Der Abholcode erscheint nur im Panel, nie in Sensor-Attributen, Ereignissen oder
+  im Werkzeug für Assistenten.
 - **Nur Admins:** Panel und WebSocket-Befehle erfordern Administratorrechte.
 - **Ereignisse bleiben lokal, werden aber aufgezeichnet:** Die Ereignisse `friedafetch_mail_rule_matched`,
   `friedafetch_mail_rated` und `friedafetch_mail_important` enthalten Betreff und Absender für Automationen. Wie alle

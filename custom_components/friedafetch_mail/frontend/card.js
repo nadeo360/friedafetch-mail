@@ -18,11 +18,13 @@ const TEXTS = {
     problem: "Problem",
     kinds: { push: "Push getrennt", look: "Abgleich gestört", ai: "KI antwortet nicht", pass_slow: "Durchlauf hängt", throttled: "iCloud bremst", for_you: "„Für dich“ gestört" },
     parcels: "Pakete",
+    late: "überfällig",
+    until: "bis {0}",
     noParcels: "Keine Pakete unterwegs",
     important: "Wichtig heute",
     noImportant: "Nichts Wichtiges heute",
     unread: "{0} ungelesen",
-    status: { ordered: "bestellt", in_transit: "unterwegs", out_for_delivery: "kommt heute", pickup: "abholbereit", delivered: "zugestellt", problem: "Problem" },
+    status: { ordered: "bestellt", in_transit: "unterwegs", out_for_delivery: "kommt heute", pickup: "abholbereit", delivered: "zugestellt", problem: "Problem", return_started: "Rücksendung", return_received: "Rücksendung beim Shop", refunded: "erstattet" },
     today: "heute",
     tomorrow: "morgen",
     track: "Verfolgen",
@@ -37,11 +39,13 @@ const TEXTS = {
     problem: "Problem",
     kinds: { push: "Push disconnected", look: "Look failing", ai: "AI not answering", pass_slow: "Pass stuck", throttled: "iCloud throttling", for_you: "“For you” failing" },
     parcels: "Parcels",
+    late: "overdue",
+    until: "by {0}",
     noParcels: "No parcels on their way",
     important: "Important today",
     noImportant: "Nothing important today",
     unread: "{0} unread",
-    status: { ordered: "ordered", in_transit: "on its way", out_for_delivery: "arrives today", pickup: "ready for pick-up", delivered: "delivered", problem: "problem" },
+    status: { ordered: "ordered", in_transit: "on its way", out_for_delivery: "arrives today", pickup: "ready for pick-up", delivered: "delivered", problem: "problem", return_started: "return", return_received: "return at the shop", refunded: "refunded" },
     today: "today",
     tomorrow: "tomorrow",
     track: "Track",
@@ -51,7 +55,7 @@ const TEXTS = {
     missing: "No Frieda Postfach sensors found.",
   },
 };
-const ICONS = { ordered: "mdi:cart-outline", in_transit: "mdi:package-variant-closed", out_for_delivery: "mdi:truck-delivery-outline", pickup: "mdi:store-marker-outline", delivered: "mdi:package-variant-closed-check", problem: "mdi:package-variant-remove" };
+const ICONS = { ordered: "mdi:cart-outline", in_transit: "mdi:package-variant-closed", out_for_delivery: "mdi:truck-delivery-outline", pickup: "mdi:store-marker-outline", delivered: "mdi:package-variant-closed-check", problem: "mdi:package-variant-remove", return_started: "mdi:package-variant-closed-minus", return_received: "mdi:keyboard-return", refunded: "mdi:cash-refund" };
 const KEYS = ["parcels", "important_today", "unread_inbox", "problem"];
 const SHOWN = 3; // rows per section; the rest is counted
 
@@ -163,15 +167,17 @@ class FriedaMailCard extends HTMLElement {
     const sections = [];
     if (this._config.parcels && parcelsSt) {
       const order = { out_for_delivery: 0, pickup: 1, problem: 2, in_transit: 3, ordered: 4, delivered: 5 };
-      const list = [...(parcelsSt.attributes.parcels || [])].filter((p) => p.status !== "delivered").sort((a, b) => (order[a.status] ?? 5) - (order[b.status] ?? 5));
+      const list = [...(parcelsSt.attributes.parcels || [])].filter((p) => p.status !== "delivered" && p.status !== "refunded").sort((a, b) => (order[a.status] ?? 5) - (order[b.status] ?? 5));
       const more = (p) => Math.max(0, (p.items || []).length - 2) + (p.items_more || 0); // beyond the two names shown
       const rows = list.slice(0, SHOWN).map((p) => {
-        const when = [p.status === "out_for_delivery" ? "" : this._day(p.eta), p.window || ""].filter(Boolean).join(" ");
+        const until = p.status === "pickup" && p.place && p.place.until ? t.until.replace("{0}", this._day(p.place.until)) : "";
+        const when = until || [p.status === "out_for_delivery" ? "" : this._day(p.eta || p.eta_guess), p.window || ""].filter(Boolean).join(" ");
+        const late = p.late > 0 ? t.late : "";
         const link = p.url
           ? `<button class="link" data-url="${esc(p.url)}" aria-label="${esc(`${p.shop ? t.order : t.track}: ${p.shop || p.carrier || ""}`)}"><ha-icon icon="mdi:open-in-new"></ha-icon></button>`
           : "";
-        return `<li class="${p.status === "out_for_delivery" || p.status === "problem" ? "hot" : ""}"><ha-icon icon="${ICONS[p.status] || ICONS.in_transit}"></ha-icon>
-          <span class="tx"><strong>${esc(p.shop || p.carrier || "–")}</strong><small>${esc([t.status[p.status] || p.status, when].filter(Boolean).join(" · "))}</small>${(p.items || []).length ? `<small class="items">${esc([p.items.slice(0, 2).join(", "), more(p) ? `+${more(p)}` : ""].filter(Boolean).join(" "))}</small>` : ""}</span>${link}</li>`;
+        return `<li class="${p.status === "out_for_delivery" || p.status === "problem" || late ? "hot" : ""}"><ha-icon icon="${ICONS[p.status] || ICONS.in_transit}"></ha-icon>
+          <span class="tx"><strong>${esc(p.shop || p.carrier || "–")}</strong><small>${esc([t.status[p.status] || p.status, late, when].filter(Boolean).join(" · "))}</small>${(p.items || []).length ? `<small class="items">${esc([p.items.slice(0, 2).join(", "), more(p) ? `+${more(p)}` : ""].filter(Boolean).join(" "))}</small>` : ""}</span>${link}</li>`;
       });
       sections.push(`<section><h3>${esc(t.parcels)}${list.length ? `<span class="n">${list.length}</span>` : ""}</h3>
         ${rows.length ? `<ul>${rows.join("")}</ul>${list.length > SHOWN ? `<p class="more">${esc(fmt(t.more, list.length - SHOWN))}</p>` : ""}` : `<p class="none">${esc(t.noParcels)}</p>`}</section>`);

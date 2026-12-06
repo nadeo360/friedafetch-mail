@@ -21,7 +21,8 @@
         "menu_options": {
           "automation": "Automatik und Tagesüberblick",
           "ai": "KI-Sortierung (optional)",
-          "foryou": "Für dich: wichtige Absender, Kalender, Antworten, Wochenrückblick"
+          "foryou": "Für dich: wichtige Absender, Kalender, Antworten, Wochenrückblick",
+          "parcels": "Pakete: Kalender und DHL-Live-Status"
         }
       },
       "automation": {
@@ -89,6 +90,18 @@
           "followup_days": "Mails von dir an Menschen, auf die nach so vielen Tagen keine Antwort kam. 0 = aus.",
           "weekly_day": "Zur Uhrzeit des Tagesüberblicks, sonst um 18:00."
         }
+      },
+      "parcels": {
+        "title": "Pakete",
+        "description": "Frieda Postfach liest Pakete aus Versandmails. Der Kalender „Pakete“ zeigt, wann sie erwartet werden und bis wann eins abgeholt sein muss.\n\nOptional: Mit einem eigenen, kostenlosen Schlüssel von developer.dhl.com („Shipment Tracking – Unified“) fragt Frieda den Status offener DHL-Pakete etwa alle 30 Minuten direkt bei DHL ab. Dabei geht nur die Sendungsnummer an DHL. Leer = nur die Mails.",
+        "data": {
+          "parcel_calendar": "Kalender „Pakete“",
+          "dhl_api_key": "DHL-API-Schlüssel"
+        },
+        "data_description": {
+          "parcel_calendar": "Erwartete Pakete (mit Zeitfenster) und Abholfristen.",
+          "dhl_api_key": "Dein eigener Schlüssel; Frieda trägt ihn nie selbst ein."
+        }
       }
     },
     "error": {
@@ -132,6 +145,11 @@
     "binary_sensor": {
       "problem": {
         "name": "Problem"
+      }
+    },
+    "calendar": {
+      "parcels": {
+        "name": "Pakete"
       }
     }
   },

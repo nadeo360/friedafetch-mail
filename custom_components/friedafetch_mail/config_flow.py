@@ -18,6 +18,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .const import (
@@ -34,11 +35,13 @@ from .const import (
     CONF_AI_MODE,
     CONF_AI_NOTIFY,
     CONF_BIRTHDAY_SENSOR,
+    CONF_DHL_API_KEY,
     CONF_DIGEST_AI_TASK,
     CONF_DIGEST_NOTIFY,
     CONF_DIGEST_TIME,
     CONF_EVENTS_CALENDAR,
     CONF_FOLLOWUP_DAYS,
+    CONF_PARCEL_CALENDAR,
     CONF_RULES_AUTO,
     CONF_RULES_INTERVAL,
     CONF_RULES_PUSH,
@@ -56,6 +59,7 @@ from .const import (
     DEFAULT_AI_NOTIFY,
     DEFAULT_BIRTHDAY_SENSOR,
     DEFAULT_FOLLOWUP_DAYS,
+    DEFAULT_PARCEL_CALENDAR,
     DEFAULT_RULES_AUTO,
     DEFAULT_RULES_INTERVAL,
     DEFAULT_RULES_PUSH,
@@ -139,7 +143,7 @@ class FriedaPostfachOptionsFlow(OptionsFlow):
     """
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["automation", "ai", "foryou"])
+        return self.async_show_menu(step_id="init", menu_options=["automation", "ai", "foryou", "parcels"])
 
     async def async_step_foryou(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """For you: important senders, calendar proposals, waiting for a reply, the weekly review."""
@@ -201,6 +205,25 @@ class FriedaPostfachOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="foryou", data_schema=schema)
+
+    async def async_step_parcels(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Parcels: the calendar, and DHL's live status with the user's own key (opt-in)."""
+        if user_input is not None:
+            user_input[CONF_DHL_API_KEY] = str(user_input.get(CONF_DHL_API_KEY) or "").strip()
+            return self.async_create_entry(data={**self.config_entry.options, **user_input})
+        vol = _vol()
+        opts = dict(self.config_entry.options)
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_PARCEL_CALENDAR, default=opts.get(CONF_PARCEL_CALENDAR, DEFAULT_PARCEL_CALENDAR)
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_DHL_API_KEY, description={"suggested_value": opts.get(CONF_DHL_API_KEY) or ""}
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            }
+        )
+        return self.async_show_form(step_id="parcels", data_schema=schema)
 
     async def async_step_ai(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """AI sorting: off by default; needs the switch AND a chosen ai_task entity."""
