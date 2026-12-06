@@ -90,3 +90,25 @@ def test_a_parcel_without_news_asks_and_learns(open_panel) -> None:
     panel.click('.fy-chip [data-action="fy-restore-one"][data-item="tee.example"]', 600)
     assert panel.js("return el._s.insights.parcel_silent;") == []
     assert panel.count(".fy-except") == 0  # nothing left to show
+
+
+def test_done_can_be_undone_later_from_the_history(open_panel) -> None:
+    """Regression: "Undo" of "Done" failed once anything else in the list had changed (or the bar was gone)."""
+    panel = open_panel("postfach", "tab=foryou")
+    panel.js("el._setTab('foryou'); await wait(600);")
+    first = panel.js("return el._s.insights.followups[0].id;")
+    panel.click(f'[data-action="fy-dismiss"][data-kind="followup"][data-id="{first}"]', 500)
+    assert panel.text(".undobar .ut") == "Als erledigt markiert"
+    assert first not in panel.js("return el._s.insights.followups.map((f) => f.id);")
+    panel.js("root.querySelector('.undobar [data-undo-close]').click(); await wait(200);")  # the bar is gone
+    # meanwhile something else changes (a parcel hidden): the list is no longer as it was
+    panel.click('[data-widget="fy-parcels"] .fy-open', 400)
+    panel.click('[data-widget="fy-parcels"] .fy-where [data-action="fy-dismiss"]', 500)
+    # the history still brings the reply back
+    panel.js("el._histOpen(); await wait(300);")
+    panel.js(
+        "[...root.querySelectorAll('.hist li')].find((li) => li.textContent.includes('Als erledigt markiert'))"
+        ".querySelector('[data-action=\"hist-undo\"]').click(); await wait(600);"
+    )
+    assert panel.js("return el._s.error || null;") is None
+    assert first in panel.js("return el._s.insights.followups.map((f) => f.id);")

@@ -1033,6 +1033,7 @@ class FriedaPostfachPanel extends HTMLElement {
           await this._reload();
         }),
       fy: () => this._fyCall({ type: "friedafetch_mail/insights/undo", token: r.token }),
+      fyItem: () => this._fyCall({ type: "friedafetch_mail/insights/undismiss", kind: r.dkind, item_id: r.id }),
     }[r.kind];
     if (!run) {
       this._s.error = this.t.undoGone; // a step of an older version (it kept more than a token)
@@ -4474,7 +4475,15 @@ class FriedaPostfachPanel extends HTMLElement {
           this._s.subsView = el.dataset.v;
           this._render();
         },
-        "fy-dismiss": () => this._fyCall({ type: "friedafetch_mail/insights/dismiss", kind: el.dataset.kind, item_id: el.dataset.id }, null, this.t[`fyDone_${el.dataset.kind}`] || this.t.undoDone),
+        "fy-dismiss": async () => {
+          // "Undo" brings back exactly this item – in the bar and later in the history, whatever changed since
+          const kind = el.dataset.kind;
+          const id = el.dataset.id;
+          await this._fyCall({ type: "friedafetch_mail/insights/dismiss", kind, item_id: id });
+          if (this._s.error) return;
+          const back = () => this._fyCall({ type: "friedafetch_mail/insights/undismiss", kind, item_id: id });
+          this._offerUndo(this.t[`fyDone_${kind}`] || this.t.undoDone, back, { kind: "fyItem", dkind: kind, id });
+        },
         "fy-restore": () => this._fyCall({ type: "friedafetch_mail/insights/restore", kind: el.dataset.kind }),
         "fy-event-edit": () => this._fyOpenEditor(el.dataset.id),
         "fy-event-cancel": () => {

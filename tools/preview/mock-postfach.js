@@ -385,6 +385,7 @@ export function install({ data, q }) {
 
   let deletedRule = null; // the last deleted rule, for "Undo"
   let fyUndo = null; // the last dismissal or parcel correction, for "Undo"
+  let fyHidden = []; // dismissed items, whole: "Undo" brings back exactly that one
   // undo steps by token, as the backend keeps them (each runs once; categories only while unchanged)
   const undoBook = new Map();
   const undoAdd = (kind, data) => {
@@ -717,8 +718,25 @@ export function install({ data, q }) {
       fy.followups_checked = fy.subscriptions_checked = new Date().toISOString();
       return fy;
     }
+    if (m.type === "friedafetch_mail/insights/undismiss") {
+      // like the backend: exactly the hidden item comes back
+      const h = fyHidden.find((x) => x.kind === m.kind && x.id === m.item_id);
+      if (!h) throw new Error("This is no longer hidden");
+      fyHidden = fyHidden.filter((x) => x !== h);
+      const list = { rule: "suggestions", followup: "followups", subscription: "subscriptions", proposal: "proposals", package: "parcels" }[m.kind];
+      if (!fy[list].some((x) => x.id === m.item_id)) fy[list].splice(Math.min(h.at, fy[list].length), 0, h.item);
+      if (m.kind !== "proposal" && m.kind !== "package" && fy.dismissed[m.kind]) fy.dismissed[m.kind] -= 1;
+      fy.week.waiting = fy.followups.length;
+      fy.week.proposals = fy.proposals.length;
+      return fy;
+    }
     if (m.type === "friedafetch_mail/insights/dismiss") {
       remember(snapshot());
+      {
+        const list = { rule: "suggestions", followup: "followups", subscription: "subscriptions", proposal: "proposals", package: "parcels" }[m.kind];
+        const item = fy[list].find((x) => x.id === m.item_id);
+        if (item) fyHidden.push({ kind: m.kind, id: m.item_id, item: structuredClone(item), at: fy[list].indexOf(item) });
+      }
       const list = { rule: "suggestions", followup: "followups", subscription: "subscriptions", proposal: "proposals", package: "parcels" }[m.kind];
       fy[list] = fy[list].filter((x) => x.id !== m.item_id);
       if (m.kind !== "proposal" && m.kind !== "package") fy.dismissed[m.kind] = (fy.dismissed[m.kind] || 0) + 1;

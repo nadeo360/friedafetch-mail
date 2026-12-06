@@ -111,6 +111,7 @@ async def async_setup_frontend(hass: HomeAssistant, version: str) -> None:
         ws_insights_get,
         ws_insights_refresh,
         ws_insights_dismiss,
+        ws_insights_undismiss,
         ws_insights_restore,
         ws_insights_undo,
         ws_insights_calendars,
@@ -1130,6 +1131,27 @@ async def ws_insights_dismiss(
     """Not shown again: a rule suggestion, a reply that is not expected, a newsletter, a calendar proposal."""
     insights = _insights(hass, msg.get("entry_id"))
     await insights.async_dismiss(msg["kind"], msg["item_id"])
+    connection.send_result(msg["id"], await insights.async_get())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/insights/undismiss",
+        vol.Optional("entry_id"): str,
+        vol.Required("kind"): vol.In(INSIGHT_KINDS),
+        vol.Required("item_id"): vol.All(str, vol.Length(min=1, max=40)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_insights_undismiss(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Undo one "Done" or "Hide": exactly that item comes back."""
+    insights = _insights(hass, msg.get("entry_id"))
+    if not await insights.async_undismiss(msg["kind"], msg["item_id"]):
+        raise ActionError("This is no longer hidden")
     connection.send_result(msg["id"], await insights.async_get())
 
 

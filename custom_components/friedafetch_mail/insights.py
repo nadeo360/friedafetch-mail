@@ -100,6 +100,7 @@ SUBS_SCAN = 400  # newest mails per folder for the subscriptions
 SUBS_EVERY = 6 * 3600
 VIP_EVERY = 6 * 3600  # the contact groups are read again after this
 MAX_DISMISSED = 300
+MAX_HIDDEN = 40  # dismissed items kept whole, so that "Undo" brings back exactly that one, also later
 PACKAGE_DAYS = 21  # shipping mails of these days are read; a parcel without news for so long is forgotten
 PACKAGE_DELIVERED_DAYS = 1  # a delivered parcel (or a refunded return) stays on the list this long
 # Some shops (and carriers without an account) write when a parcel leaves, never when it arrives. A parcel on its way
@@ -283,6 +284,7 @@ class Insights:
         self.sorter: Any | None = None  # ai.AiSorter (ratings for the week, corrections, notified mails)
         self.rules: Any | None = None  # rules.RuleEngine (rule suggestions skip covered senders)
         self.dismissed: dict[str, list[str]] = {}
+        self.hidden: list[dict[str, Any]] = []  # dismissed items kept whole for their own "Undo"
         self.proposals: list[dict[str, Any]] = []
         self.followups: list[dict[str, Any]] = []
         self.followups_checked: str | None = None
@@ -322,6 +324,7 @@ class Insights:
             return
         data = await self._store.async_load() or {}
         self.dismissed = {k: list(v) for k, v in (data.get("dismissed") or {}).items()}
+        self.hidden = [h for h in data.get("hidden") or [] if isinstance(h, dict)]
         self.proposals = list(data.get("proposals") or [])
         self.followups = list(data.get("followups") or [])
         self.followups_checked = data.get("followups_checked")
@@ -351,6 +354,7 @@ class Insights:
     def _data(self) -> dict[str, Any]:
         return {
             "dismissed": {k: v[-MAX_DISMISSED:] for k, v in self.dismissed.items()},
+            "hidden": self.hidden[-MAX_HIDDEN:],
             "proposals": self.proposals[-MAX_PROPOSALS:],
             "followups": self.followups,
             "followups_checked": self.followups_checked,
@@ -408,6 +412,12 @@ class Insights:
         """Not shown again: a rule suggestion, a reply that is not expected, a subscription, a proposal."""
         await self.async_load()
         before = self._snapshot()
+        listed = {"package": self.packages, "followup": self.followups, "subscription": self.subscriptions}.get(kind)
+        item = next((x for x in listed or [] if x.get("id") == item_id), None)
+        if item is not None:
+            self.hidden = [h for h in self.hidden if (h.get("kind"), h.get("id")) != (kind, item_id)]
+            self.hidden.append({"kind": kind, "id": item_id, "item": copy.deepcopy(item)})
+            self.hidden = self.hidden[-MAX_HIDDEN:]
         if kind == "package":
             self.packages = [p for p in self.packages if p["id"] != item_id]
         elif kind == "proposal":
@@ -425,6 +435,36 @@ class Insights:
                 self.subscriptions = [x for x in self.subscriptions if x["id"] != item_id]
         self._remember(before)
         await self._save()
+
+    async def async_undismiss(self, kind: str, item_id: str) -> bool:
+        """Undo one "Done" or "Hide": exactly that item comes back, whatever changed since (also after a restart).
+        False when there is nothing to bring back."""
+        await self.async_load()
+        found = False
+        async with self._lock:
+            if kind == "proposal":
+                for p in self.proposals:
+                    if p["id"] == item_id and p.get("status") == "dismissed":
+                        p["status"] = "open"
+                        self._step(p, "event_restored")
+                        found = True
+            else:
+                ids = self.dismissed.get(kind) or []
+                if item_id in ids:
+                    ids.remove(item_id)
+                    found = True
+                hidden = next((h for h in self.hidden if (h.get("kind"), h.get("id")) == (kind, item_id)), None)
+                if hidden is not None:
+                    self.hidden.remove(hidden)
+                    listed = {"package": self.packages, "followup": self.followups, "subscription": self.subscriptions}
+                    target = listed.get(kind)
+                    if target is not None and not any(x.get("id") == item_id for x in target):
+                        target.append(copy.deepcopy(hidden["item"]))
+                    found = True
+            if found:
+                self._undo = None  # the older "Undo" of the whole list would not fit any more
+                await self._save()
+        return found
 
     async def async_restore(self, kind: str, item: str | None = None) -> None:
         """Show everything of a kind again (the user dismissed too much), or one shop of the parcel lists."""
