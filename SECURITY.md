@@ -42,6 +42,11 @@ Frieda Postfach extends a Frieda account and inherits its security model
   the only possible actions are moving into the category folder (subject to Frieda's hidden/protected mailboxes),
   marking read and flagging – never deleting or sending. A manipulated mail can at worst be sorted into the wrong
   category. The default mode only rates; an hourly limit caps AI calls.
+- **The panel shows mail as text:** no HTML of a mail is rendered and no image is loaded, so tracking pixels never
+  fire; links show their real host, Punycode look-alike hosts (`xn--`) are marked, and new windows open only for
+  http(s). The code is checked for what a Content Security Policy would forbid (a panel cannot set one: Home
+  Assistant sends the headers), and browser tests put hostile subjects, names and links through every view.
+- **Undo tokens** carry 256 bits of randomness and are used once.
 - **Admin only:** the panel and its websocket commands require an administrator.
 - **Events stay local but are recorded:** the events `friedafetch_mail_rule_matched`, `friedafetch_mail_rated` and
   `friedafetch_mail_important` carry subject and sender for automations. Like all events they are stored by Home
@@ -64,6 +69,10 @@ gh attestation verify friedafetch_mail.zip --repo nadeo360/friedafetch-mail
 
 The signature also comes with the release: `friedafetch_mail.zip.sigstore.json` (Sigstore bundle, for offline checks
 with `--bundle`) and `friedafetch_mail.zip.intoto.jsonl` (the SLSA provenance).
+
+In one step (checksum, signed provenance for exactly this tag and workflow, version):
+`scripts/verify_release.sh v1.0.48`. Every release zip contains `integrity.json`; on start Frieda Postfach compares
+its folder with it and raises a repair issue for changed, missing or extra code files.
 
 ---
 
@@ -111,6 +120,12 @@ Frieda Postfach erweitert ein Frieda-Konto und übernimmt dessen Sicherheitsmode
   eine Wichtigkeit von 1–5 geprüft, und mögliche Aktionen sind nur Verschieben in den Kategorie-Ordner (unter Friedas
   verborgenen/geschützten Postfächern), Gelesen und Markieren – nie Löschen oder Senden. Eine manipulierte Mail kann
   schlimmstenfalls falsch einsortiert werden. Standard ist reines Bewerten; ein Stundenlimit begrenzt die KI-Aufrufe.
+- **Das Panel zeigt Mails als Text:** Kein HTML einer Mail wird dargestellt und kein Bild geladen, Tracking-Pixel
+  lösen also nie aus; Links zeigen ihr echtes Ziel, Punycode-Doppelgänger (`xn--`) werden markiert, neue Fenster
+  öffnen nur für http(s). Der Code wird auf das geprüft, was eine Content Security Policy verbieten würde (ein Panel
+  kann keine setzen: die Header sendet Home Assistant), und Browsertests schicken feindliche Betreffzeilen, Namen und
+  Links durch jede Ansicht.
+- **Rückgängig-Token** tragen 256 Bit Zufall und gelten nur einmal.
 - **Nur Admins:** Panel und WebSocket-Befehle erfordern Administratorrechte.
 - **Ereignisse bleiben lokal, werden aber aufgezeichnet:** Die Ereignisse `friedafetch_mail_rule_matched`,
   `friedafetch_mail_rated` und `friedafetch_mail_important` enthalten Betreff und Absender für Automationen. Wie alle
@@ -131,3 +146,7 @@ gh attestation verify friedafetch_mail.zip --repo nadeo360/friedafetch-mail
 
 Die Signatur liegt auch am Release: `friedafetch_mail.zip.sigstore.json` (Sigstore-Bundle, für die Prüfung ohne Netz
 mit `--bundle`) und `friedafetch_mail.zip.intoto.jsonl` (die SLSA-Provenance).
+
+In einem Schritt (Prüfsumme, signierte Herkunft für genau diesen Tag und Workflow, Version):
+`scripts/verify_release.sh v1.0.48`. Jedes Release-ZIP enthält `integrity.json`; beim Start vergleicht Frieda
+Postfach ihren Ordner damit und meldet geänderte, fehlende oder zusätzliche Code-Dateien als Reparatur.
