@@ -137,6 +137,8 @@ def test_the_list_of_odd_mails_never_crashes(passes, view: str, query: str, grou
         matches(row, view, query)
 
 
+# the test measures its own time (1 s); Hypothesis' 200 ms deadline failed when the machine was busy
+@settings(deadline=None)
 @given(st.text(max_size=3000))
 def test_reply_prefixes_are_removed_quickly(subject: str) -> None:
     started = time.monotonic()
