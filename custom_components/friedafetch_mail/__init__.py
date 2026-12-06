@@ -14,7 +14,13 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.event import async_call_later, async_track_time_change, async_track_time_interval
+from homeassistant.helpers.event import (
+    EventStateChangedData,
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_change,
+    async_track_time_interval,
+)
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
@@ -25,6 +31,7 @@ from .const import (
     CONF_ACCOUNT,
     CONF_DIGEST_NOTIFY,
     CONF_DIGEST_TIME,
+    CONF_PARCEL_PERSON,
     CONF_RULES_AUTO,
     CONF_RULES_INTERVAL,
     CONF_RULES_PUSH,
@@ -244,13 +251,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
     de = (hass.config.language or "en").startswith("de")
 
     async def _send(
-        title: str, message: str, *, actions: list[tuple[str, str]] | None = None, tag: str | None = None
+        title: str,
+        message: str,
+        *,
+        actions: list[tuple[str, str]] | None = None,
+        tag: str | None = None,
+        url: str | None = None,
     ) -> None:
         """A notification with the service of the options (buttons in the Companion app), else in Home Assistant."""
         service = str(opts.get(CONF_DIGEST_NOTIFY) or "").removeprefix("notify.")
         if service and hass.services.has_service("notify", service):
             data: dict[str, Any] = {"title": title, "message": message}
             extra: dict[str, Any] = {"tag": tag} if tag else {}
+            if url and service.startswith("mobile_app_"):
+                extra.update(url=url, clickAction=url)  # a tap opens the panel there (iOS / Android)
             if service.startswith("mobile_app_") and actions:
                 # the same actions as in the panel (mobile_app_notification_action)
                 extra["actions"] = [{"action": f"{NOTIFY_ACTION}{a}", "title": t} for a, t in actions]
@@ -378,6 +392,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
         entry.async_create_background_task(hass, run(), "frieda_postfach_parcels")
 
     entry.async_on_unload(async_track_time_interval(hass, _parcels_tick, PARCELS_INTERVAL))
+    if person := str(opts.get(CONF_PARCEL_PERSON) or ""):
+
+        @callback
+        def _came_home(event: Event[EventStateChangedData]) -> None:
+            """Coming home: a parcel at the neighbour's or waiting to be picked up is named once."""
+            old, new = event.data.get("old_state"), event.data.get("new_state")
+            if new is None or new.state != "home" or old is None or old.state in ("home", "unavailable", "unknown"):
+                return
+            entry.async_create_background_task(hass, for_you.async_parcels_home(), "frieda_postfach_parcels_home")
+
+        entry.async_on_unload(async_track_state_change_event(hass, [person], _came_home))
     entry.async_on_unload(async_call_later(hass, 60, _refresh_insights))
     weekly = _parse_clock(opts.get(CONF_DIGEST_TIME)) or WEEKLY_AT
 
@@ -420,6 +445,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
         if not name.startswith(NOTIFY_ACTION):
             return
         verb, _, rating_id = name.removeprefix(NOTIFY_ACTION).partition("_")
+        if verb == "parcel":  # "It came" / "Picked up"
+            try:
+                await for_you.async_parcel_arrived(rating_id)
+            except Exception as err:  # noqa: BLE001 - a tap must not raise in the event bus
+                _LOGGER.warning("Parcel from the notification failed: %s", err)
+            return
         if verb == "event":
             try:
                 await for_you.async_add_event(

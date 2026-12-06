@@ -320,11 +320,19 @@
    }
   ],
   "followups_checked": "str",
+  "parcel_carriers": [
+   {
+    "id": "str",
+    "name": "str"
+   }
+  ],
   "parcel_ignored": [
    "str"
   ],
   "parcel_live": "null",
   "parcel_live_error": "null",
+  "parcel_live_offer": "bool",
+  "parcel_phone": "bool",
   "parcel_silent": [],
   "parcels": [
    {
@@ -347,6 +355,7 @@
     "late": "null",
     "link": "str",
     "live": "null",
+    "manual": "bool",
     "number": "null|str",
     "order": "null|str",
     "place": "null",
@@ -510,11 +519,19 @@
    }
   ],
   "followups_checked": "str",
+  "parcel_carriers": [
+   {
+    "id": "str",
+    "name": "str"
+   }
+  ],
   "parcel_ignored": [
    "str"
   ],
   "parcel_live": "null",
   "parcel_live_error": "null",
+  "parcel_live_offer": "bool",
+  "parcel_phone": "bool",
   "parcel_silent": [],
   "parcels": [
    {
@@ -537,6 +554,7 @@
     "late": "null",
     "link": "str",
     "live": "null",
+    "manual": "bool",
     "number": "null|str",
     "order": "null|str",
     "place": "null",
@@ -670,11 +688,19 @@
    }
   ],
   "followups_checked": "str",
+  "parcel_carriers": [
+   {
+    "id": "str",
+    "name": "str"
+   }
+  ],
   "parcel_ignored": [
    "str"
   ],
   "parcel_live": "null",
   "parcel_live_error": "null",
+  "parcel_live_offer": "bool",
+  "parcel_phone": "bool",
   "parcel_silent": [],
   "parcels": [
    {
@@ -697,6 +723,7 @@
     "late": "null",
     "link": "str",
     "live": "null",
+    "manual": "bool",
     "number": "null|str",
     "order": "null|str",
     "place": "null",

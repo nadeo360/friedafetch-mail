@@ -238,7 +238,12 @@ device_id: 0123456789abcdef   # das Frieda-Postfach-Gerät eines Kontos (Standar
 parcels: true                 # Pakete unterwegs
 important: true               # wichtige Mails von heute
 title: Post
+compact: true                 # nur eine Zeile: „1 heute · 1 abholen (bis Fr) · 3 unterwegs“
 ```
+
+Oben in der Paketliste steht dieselbe Zeile; ein Tippen darauf öffnet die Pakete im Panel. Als kleine Kachel gibt es
+*Frieda Postfach – Pakete* (`type: custom:friedafetch-mail-parcels-card`): nur diese eine Zeile, ein Tippen öffnet die
+Paketliste.
 
 Sie liest nur die Sensoren des Kontos und funktioniert deshalb auch für Benutzer ohne Admin-Rechte (eine Mail im
 Panel öffnen braucht einen Admin).
@@ -400,8 +405,13 @@ Aktivität und den Kontakten ermittelt; davon geht nichts an eine KI, und ohne d
 - **Heute** – als Erstes im Tab: ein Zeitstrahl des Tages mit den Paketen, die heute kommen (mit Zeitfenster), den
   Terminen von heute, wichtigen Mails und Mails wichtiger Absender, einer Markierung „jetzt“ und darunter den offenen
   Antworten *Ohne Uhrzeit*. Jeder Eintrag führt zu seiner Mail oder Karte.
-- **Die Woche der Pakete:** Über den Paketen zeigt eine Leiste mit den nächsten sieben Tagen, an welchem Tag etwas
-  kommt; ein Tag filtert die Liste.
+- **Pakete nach Tagen:** Die Paketliste ist geordnet nach *Heute* (auch Überfälliges und Probleme), *Abholen*,
+  *Morgen*, *Diese Woche*, *Später*, *Noch ohne Termin*, *Rücksendungen* und *Angekommen*. Jedes Paket hat eine ruhige
+  Zeile: was drin ist (sonst der Shop), darunter wann und von wem – etwa *10:00–14:00 · Beispielshop · Paket 2 von 3
+  (1 schon da)*, wenn eine Bestellung in mehreren Paketen kommt. Wo du etwas tun kannst, steht genau eine Frage oder
+  ein Knopf darunter; bei einem Abholpaket zeigt **Code** den Abholcode groß zum Vorzeigen am Schalter. Ein Tippen auf
+  das Paket öffnet die Details: Fortschritt, Zeitfenster, Live-Status, Sendungsnummer (zum Kopieren), *Verfolgen*, Inhalt
+  und *Woher?*.
 - **Deine Woche** – was angekommen ist (im Vergleich zur Woche davor), was Regeln erledigt haben, wie oft die KI richtig
   lag (bewertet minus korrigiert), was noch ungelesen ist. Kleine Linien zeigen die letzten acht Wochen für Mails,
   Regeln und Trefferquote (Frieda Postfach behält eine Zusammenfassung jeder abgeschlossenen Woche; die Aktivität
@@ -443,7 +453,7 @@ Aktivität und den Kontakten ermittelt; davon geht nichts an eine KI, und ohne d
   die Zeile die Artikel der Bestellung mit einem Einkaufswagen („laut Bestellung“). Eine Bestellung ohne Artikel (ein
   Download) und eine Mail mit nur einem Wort wie „versendet“ (eine verschickte Anfrage) sind keine Pakete; nur
   bestellte zählen nicht als unterwegs.
-  **Woher?** (die ⓘ-Taste eines Pakets) zeigt die Mails, aus denen es zusammengesetzt ist, neueste zuerst, mit dem,
+  **Woher?** (in den Details eines Pakets) zeigt die Mails, aus denen es zusammengesetzt ist, neueste zuerst, mit dem,
   was Frieda in jeder erkannt hat (Nummer, Bestellung, voraussichtlicher Tag, genannter Shop). Ist etwas schiefgegangen,
   korrigierst du es dort: *Als eigenes Paket* nimmt eine Mail heraus, *Gehört zu* + *Zusammenführen* vereint zwei
   Pakete, *Kein Paket* blendet es aus, und *Nie Pakete von …* übergeht die Domain des Absenders ab dann
@@ -478,7 +488,18 @@ Aktivität und den Kontakten ermittelt; davon geht nichts an eine KI, und ohne d
   und `reminder: late` (einmal). Unter *Optionen → Pakete* kannst du einen eigenen, kostenlosen DHL-API-Schlüssel
   eintragen (developer.dhl.com, „Shipment Tracking – Unified“): Frieda fragt dann etwa alle 30 Minuten bei DHL nach dem
   Status offener DHL-Pakete – nur deren Sendungsnummern gehen an DHL. Assistenten bekommen das Werkzeug
-  `icloud_parcels` („Wann kommt mein Paket?“, „Wo hole ich es ab?“).
+  `icloud_parcels` („Wann kommt mein Paket?“, „Wo hole ich es ab?“). Gibt es offene DHL-Pakete und noch keinen
+  Schlüssel, bietet die Paketliste den Live-Status an (*Einrichten* mit Link zum Schlüssel oder *Nicht nötig*).
+  **Hinweise aufs Handy:** Mit einem Benachrichtigungsdienst unter *Optionen → Automatik* (etwa die Companion-App)
+  meldet Frieda, wenn ein Paket angekommen ist und wo es liegt, wenn es zum Abholen bereitliegt (mit Ort, Code und
+  Frist, Knopf *Abgeholt*), bei Problemen und wenn es überfällig ist (Knopf *Ist angekommen*). Morgens kommt eine
+  Nachricht mit allem, was heute kommt oder abgeholt werden muss (*Optionen → Pakete*, Standard 7:30; leer = aus); ein
+  Paket, das sie schon nennt, meldet sich nicht noch einmal mit „Kommt heute“. Mit einer *Person* erinnert Frieda beim
+  Heimkommen einmal an Pakete beim Nachbarn oder zum Abholen. Ein Tippen auf die Benachrichtigung öffnet die Paketliste.
+  Ohne Benachrichtigungsdienst gibt es keine Paketmeldungen (auch keine in Home Assistant).
+  **Paket von Hand:** *+ Paket* nimmt eine Sendungsnummer ohne Mail auf (von privat, aus Kleinanzeigen); der
+  Versanddienst wird aus der Nummer erkannt oder gewählt. Kommt später eine Mail mit dieser Nummer, gehört sie zu
+  diesem Paket; mit DHL-Schlüssel folgt ihm der Live-Status. *Rückgängig* nimmt es zurück.
 - **Wichtige Absender** – Kontaktgruppen (oder alle Kontakte) und Adressen oder Domains, die du nennst. Ihre Mails gehen
   nie unter: Die KI stuft sie mindestens als wichtig ein, und sie werden sofort gemeldet, auch ohne KI-Sortierung.
   In der Aktivität tragen sie einen Stern.

@@ -432,6 +432,19 @@ class FriedaPostfachPanel extends HTMLElement {
 
   async _openLinked() {
     const params = new URLSearchParams(window.location.search);
+    if (params.get("view") === "parcels" && this._s.loaded) {
+      // from a parcel notification or the dashboard card: the parcel list
+      const account = this._linkedAccount();
+      params.delete("view");
+      params.delete("account");
+      const rest = params.toString();
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+      if (account && account.entry_id !== this._s.entryId) await this._switchAccount(account.entry_id);
+      if (!this._s.insights) await this._loadInsights().catch(() => {});
+      this._setTab("foryou");
+      requestAnimationFrame(() => this.shadowRoot.querySelector('[data-widget="fy-parcels"]')?.scrollIntoView({ block: "start" }));
+      return;
+    }
     const mail = params.get("mail");
     if (!mail || !this._s.loaded) return;
     const account = this._linkedAccount();
@@ -1282,26 +1295,6 @@ class FriedaPostfachPanel extends HTMLElement {
       ${entries.length ? `<ol class="daytl">${list}</ol>` : this._empty(t.dayEmpty)}</div>`;
   }
 
-  // The parcels of the coming week, day by day (a tap shows the parcels of that day)
-  _parcelWeek(fy) {
-    const t = this.t;
-    const today = new Date();
-    const open = (fy.parcels || []).filter((p) => p.status !== "delivered" && p.kind !== "return");
-    // overdue ones are still expected: today
-    const dayOf = (p) => (p.late > 0 || p.status === "out_for_delivery" ? isoDay(today) : p.eta || p.eta_guess || null);
-    if (!open.some(dayOf)) return "";
-    const pick = this._s.parcelDay || "";
-    const days = [...Array(7)].map((_, n) => {
-      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + n);
-      const iso = isoDay(d);
-      const count = open.filter((p) => dayOf(p) === iso).length;
-      const wd = n === 0 ? t.fyToday : d.toLocaleDateString(this._lang(), { weekday: "short" });
-      return `<button class="pday ${pick === iso ? "on" : ""} ${count ? "has" : ""}" data-action="parcel-day" data-v="${esc(iso)}" aria-pressed="${pick === iso}" aria-label="${esc(fmt(t.calLabel, d.toLocaleDateString(this._lang(), { weekday: "long", day: "numeric", month: "long" }), count))}">
-        <small>${esc(wd)}</small><b>${esc(d.getDate())}</b><span class="pdots">${count ? "•".repeat(Math.min(count, 3)) : ""}</span></button>`;
-    });
-    return `<div class="pweek" role="group" aria-label="${esc(t.fyParcels)}"><button class="pday all ${pick ? "" : "on"}" data-action="parcel-day" data-v="" aria-pressed="${!pick}"><b>${esc(t.calAll)}</b></button>${days.join("")}</div>`;
-  }
-
   // How often a rule hit in the last 30 days, per day (from the run history the panel has)
   // hits per day of the last 30 days, oldest first, from the counts each rule keeps
   _ruleDaily(rule) {
@@ -1398,7 +1391,6 @@ class FriedaPostfachPanel extends HTMLElement {
   _renderConfirm() {
     return W.renderConfirm(this._s.confirm, this.t);
   }
-
 
   _renderAiUsage() {
     const t = this.t;
@@ -3728,35 +3720,80 @@ class FriedaPostfachPanel extends HTMLElement {
     ].join("");
   }
 
+  // Parcels by when they come: today (also overdue and problems), to pick up, tomorrow, this week, later, without a
+  // day, returns, arrived. One calm line each; the details (steps, where from, the carrier's page) open on a tap.
+  _parcelGroup(p) {
+    const done = p.status === "delivered" || p.status === "refunded" || p.arrived === "assumed";
+    if (done) return "done";
+    if (p.kind === "return") return "returns";
+    if (p.status === "pickup") return "pickup";
+    if (p.late > 0 || p.status === "out_for_delivery" || p.status === "problem") return "today";
+    const iso = p.eta || p.eta_guess;
+    if (!iso) return "open";
+    const diff = Math.round((new Date(`${iso}T12:00:00`) - new Date(`${isoDay()}T12:00:00`)) / 86400000);
+    return diff <= 0 ? "today" : diff === 1 ? "tomorrow" : diff < 7 ? "week" : "later";
+  }
+
+  // The first thing in it names a parcel best; its shop (or carrier) follows in the line below
+  _parcelTitle(p) {
+    const items = p.items || [];
+    if (!items.length) return { title: p.shop || p.carrier || p.subject || "–", items: false };
+    const more = items.length - 1 + (p.items_more || 0);
+    const first = `${items[0].qty > 1 ? `${items[0].qty} × ` : ""}${items[0].name}`;
+    return { title: more > 0 ? `${first} ${fmt(this.t.fyItemsMore, more)}` : first, items: true };
+  }
+
+  _parcelLine(p, group) {
+    const t = this.t;
+    const day = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString(this._lang(), { weekday: "short", day: "numeric", month: "short" }) : "");
+    const weekday = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString(this._lang(), { weekday: "short" }) : "");
+    let when = "";
+    if (p.arrived === "assumed") when = t.fyAssumed;
+    else if (group === "done") when = p.place?.kind && t.fyPlace[p.place.kind] ? fmt(t.fyArrivedAt, t.fyPlace[p.place.kind]) : t.fyParcel[p.status] || p.status;
+    else if (group === "pickup") when = p.place?.until ? fmt(t.fyPickupUntil, weekday(p.place.until)) : t.fyParcel.pickup;
+    else if (p.status === "problem") when = t.fyParcel.problem;
+    else if (p.late > 0) when = p.eta ? fmt(t.fyExpected, day(p.eta)) : t.fyLateShort; // the box below says how late
+    else if (p.window) when = p.window;
+    else if (group === "week" || group === "later") when = p.eta ? day(p.eta) : fmt(t.fyGuess, day(p.eta_guess));
+    else if (group === "today" || group === "tomorrow") when = p.eta ? t.fyParcel[p.status] || "" : fmt(t.fyGuess, group === "today" ? t.fyToday : t.fyTomorrow);
+    else when = t.fyParcel[p.status] || p.status;
+    const titled = this._parcelTitle(p).items;
+    const who = titled ? p.shop || p.carrier || "" : "";
+    const part = p.part ? fmt(t.fyPart, p.part.n, p.part.of) + (p.part.done ? ` (${fmt(t.fyPartDone, p.part.done)})` : "") : "";
+    return [when, who, part].filter(Boolean).join(" · ");
+  }
+
   _fyParcels(fy) {
     const t = this.t;
+    const s = this._s;
     const icons = { ordered: "cart-outline", out_for_delivery: "truck-delivery-outline", pickup: "store-marker-outline", problem: "package-variant-remove", delivered: "package-variant-closed-check", in_transit: "package-variant-closed", return_started: "package-variant-closed-minus", return_received: "keyboard-return", refunded: "cash-refund" };
-    const day = (iso) => {
-      if (!iso) return "";
-      const d = new Date(`${iso}T12:00:00`);
-      const today = new Date();
-      const diff = Math.round((new Date(d.toDateString()) - new Date(today.toDateString())) / 86400000);
-      return diff === 0 ? t.fyToday : diff === 1 ? t.fyTomorrow : d.toLocaleDateString(this._lang(), { weekday: "short", day: "numeric", month: "short" });
+    const order = ["today", "pickup", "tomorrow", "week", "later", "open", "returns", "done"];
+    const groups = Object.fromEntries(order.map((g) => [g, []]));
+    for (const p of fy.parcels || []) groups[this._parcelGroup(p)].push(p);
+    const day = (p) => p.eta || p.eta_guess || "9999";
+    for (const g of ["week", "later", "today", "tomorrow"]) groups[g].sort((a, b) => day(a).localeCompare(day(b)));
+    for (const g of ["open", "returns", "done"]) groups[g].sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || ""))); // newest news first
+    const row = (p, group) => {
+      const { title } = this._parcelTitle(p);
+      const name = p.shop || p.carrier || title;
+      const warn = p.status === "problem" || p.late > 0 || group === "pickup" || p.status === "out_for_delivery";
+      const open = s.fyParcel === p.id;
+      // what asks for an answer (or the code for the counter) gets the full width under the line
+      const extra = `${s.fyCode === p.id ? this._parcelPickup(p, true) : ""}${this._parcelLate(p)}${this._parcelQuiet(p)}${this._parcelShopGuess(p)}`;
+      const code = group === "pickup" && p.place?.code
+        ? `<button class="secondary small ib" data-action="fy-parcel-code" data-id="${esc(p.id)}" aria-expanded="${s.fyCode === p.id}">${ico("ticket-confirmation-outline")}${esc(t.fyCode)}</button>`
+        : "";
+      const track = !code && p.url && group !== "done"
+        ? `<button class="icon" data-action="fy-track" data-url="${esc(p.url)}" aria-label="${esc(`${p.link === "shop" ? t.fyOrderPage : t.fyTrack}: ${name}`)}">${ico(p.link === "shop" ? "shopping-outline" : "open-in-new")}</button>`
+        : "";
+      return `<div class="ai-cat fy-row ${group === "done" ? "done" : ""}" data-parcel="${esc(p.id)}"><span class="fy-ic ${warn ? "warn" : ""}">${ico(icons[p.status] || "package-variant-closed")}</span>
+          <span class="tx"><button class="fy-open" data-action="fy-parcel-open" data-id="${esc(p.id)}" aria-expanded="${open}"><strong>${esc(title)}</strong><span class="fy-line">${esc(this._parcelLine(p, group))}</span></button></span>
+          ${code}${track}<button class="icon" data-action="fy-parcel-open" data-id="${esc(p.id)}" aria-expanded="${open}" aria-label="${esc(`${t.fyDetails}: ${name}`)}">${ico(open ? "chevron-up" : "chevron-down")}</button>${extra ? `<div class="fy-extra">${extra}</div>` : ""}</div>
+          ${open ? this._fyParcelWhere(p, fy) : ""}`;
     };
-    const dayOf = (p) => (p.late > 0 || p.status === "out_for_delivery" ? isoDay() : p.eta || p.eta_guess || null);
-    const rows = (fy.parcels || [])
-      .filter((p) => !this._s.parcelDay || (dayOf(p) === this._s.parcelDay && p.status !== "delivered"))
-      .map((p) => {
-        const until = p.status === "pickup" && p.place?.until ? fmt(t.fyPickupUntil, day(p.place.until)) : "";
-        const guess = !p.eta && p.eta_guess ? fmt(t.fyGuess, day(p.eta_guess)) : "";
-        const done = p.status === "delivered" || p.status === "refunded";
-        const when = done ? "" : until || guess || [day(p.eta), p.window ? fmt(t.fyWindow, p.window) : ""].filter(Boolean).join(" ");
-        const who = [p.carrier, p.number].filter(Boolean).join(" · ");
-        const warn = p.status === "problem" || p.status === "out_for_delivery" || p.status === "pickup" || p.late > 0;
-        const left = p.status === "delivered" && p.place?.kind && t.fyPlace[p.place.kind] ? ` ${t.fyPlace[p.place.kind]}` : "";
-        return `<div class="ai-cat fy-row"><span class="fy-ic ${warn ? "warn" : ""}">${ico(icons[p.status] || "package-variant-closed")}</span>
-          <span class="tx"><strong>${esc(p.shop || p.carrier || p.subject || "–")}</strong><span>${esc(p.arrived === "assumed" ? t.fyAssumed : `${t.fyParcel[p.status] || p.status}${left}`)}${when ? ` · ${esc(when)}` : ""}${guess ? `<span class="sr"> (${esc(t.fyGuessHint)})</span>` : ""}</span>
-            <span class="muted">${esc(who || p.subject || "")}</span>${this._parcelItems(p)}${this._parcelPickup(p)}${this._parcelSteps(p)}${this._parcelLive(p)}${this._parcelLate(p)}${this._parcelQuiet(p)}${this._parcelShopGuess(p)}</span>
-          ${p.url ? `<button class="secondary small ib" data-action="fy-track" data-url="${esc(p.url)}">${ico(p.link === "shop" ? "shopping-outline" : "open-in-new")}${esc(p.link === "shop" ? t.fyOrderPage : t.fyTrack)}</button>` : ""}
-          <button class="icon" data-action="fy-parcel-open" data-id="${esc(p.id)}" aria-expanded="${this._s.fyParcel === p.id}" aria-label="${esc(t.fyWhere)}: ${esc(p.shop || p.carrier || "")}">${ico(this._s.fyParcel === p.id ? "chevron-up" : "information-outline")}</button>
-          <button class="icon" data-action="fy-dismiss" data-kind="package" data-id="${esc(p.id)}" aria-label="${esc(t.fyHide)}: ${esc(p.shop || p.carrier || "")}">${ico("close")}</button></div>
-          ${this._s.fyParcel === p.id ? this._fyParcelWhere(p, fy) : ""}`;
-      })
+    const lists = order
+      .filter((g) => groups[g].length)
+      .map((g) => `<h3 class="fy-group"><span>${esc(t.fyGroup[g])}</span><span class="n">${groups[g].length}</span></h3><div class="ai-cats">${groups[g].map((p) => row(p, g)).join("")}</div>`)
       .join("");
     const open = (fy.parcels || []).filter((p) => !["delivered", "ordered", "return_started", "return_received", "refunded"].includes(p.status)).length;
     const live = fy.parcel_live_error && t.fyLiveError[fy.parcel_live_error] ? `<div class="subbar"><span class="muted">${ico("alert-circle-outline")} ${esc(t.fyLiveError[fy.parcel_live_error])}</span></div>` : "";
@@ -3766,9 +3803,37 @@ class FriedaPostfachPanel extends HTMLElement {
     const silent = (fy.parcel_silent || []).length
       ? `<div class="subbar"><span class="muted">${esc(fmt(t.fySilent, fy.parcel_silent.join(", ")))}</span><button class="link" data-action="fy-restore" data-kind="silent">${esc(t.fySilentUndo)}</button></div>`
       : "";
-    return `<div class="card"><div class="chead"><h2>${esc(t.fyParcels)}</h2>${open ? `<span class="badge">${open}</span>` : ""}</div>
-      <p class="muted" style="margin:-4px 0 10px">${esc(t.fyParcelsHint)}</p>
-      ${this._parcelWeek(fy)}<div class="ai-cats">${rows || this._empty(t.emptyAllDone)}</div>${live}${ignored}${silent}</div>`;
+    const phone = fy.parcel_phone === false && (fy.parcels || []).length ? `<p class="muted fy-foot">${ico("cellphone-message")}<span>${esc(t.fyPhoneOff)}</span></p>` : "";
+    return `<div class="card"><div class="chead"><h2>${esc(t.fyParcels)}</h2>${open ? `<span class="badge">${open}</span>` : ""}<span class="grow"></span>
+        <button class="pill" data-action="fy-parcel-add-open" aria-expanded="${!!s.fyAdd}">${ico(s.fyAdd ? "close" : "plus")}${esc(t.fyAddParcel)}</button></div>
+      ${s.fyAdd ? this._parcelAddForm(fy) : ""}${this._parcelOffer(fy)}
+      ${lists || `<div class="ai-cats">${this._empty(t.emptyAllDone)}</div>`}${live}${ignored}${silent}${phone}</div>`;
+  }
+
+  // A parcel without a mail (from a person, a marketplace): its tracking number; the carrier is found from it
+  _parcelAddForm(fy) {
+    const t = this.t;
+    const carriers = (fy.parcel_carriers || []).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+    return `<div class="fy-add" role="group" aria-label="${esc(t.fyAddTitle)}"><p class="muted">${esc(t.fyAddHint)}</p>
+      <label><span>${esc(t.fyAddNumber)}</span><input id="fy-add-number" type="text" maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+      <label><span>${esc(t.fyAddCarrier)}</span><select id="fy-add-carrier"><option value="">${esc(t.fyAddAuto)}</option>${carriers}</select></label>
+      <label><span>${esc(t.fyAddName)}</span><input id="fy-add-name" type="text" maxlength="60" autocomplete="off"></label>
+      <div class="actionsbar"><button class="primary small" data-action="fy-parcel-add" ${this._s.busy ? "disabled" : ""}>${esc(t.fyAddOk)}</button></div></div>`;
+  }
+
+  // DHL's live status, offered where it helps: open DHL parcels and no key yet
+  _parcelOffer(fy) {
+    const t = this.t;
+    if (!fy.parcel_live_offer) return "";
+    if (!this._s.fyOffer) {
+      return `<div class="fy-offer short">${ico("radar")}<div><strong>${esc(t.fyOfferTitle)}</strong><p class="muted">${esc(t.fyOfferShort)}</p></div>
+        <span class="fy-quiet-acts"><button class="secondary small" data-action="fy-live-setup">${esc(t.fyOfferSetup)}</button><button class="link small" data-action="fy-live-off">${esc(t.fyOfferNo)}</button></span></div>`;
+    }
+    return `<div class="fy-offer">${ico("radar")}<div><strong>${esc(t.fyOfferTitle)}</strong><p class="muted">${esc(t.fyOfferText)}</p>
+      <label class="fy-merge"><span>${esc(t.fyOfferKey)}</span><input id="fy-dhl-key" type="password" autocomplete="off" spellcheck="false">
+        <button class="secondary small" data-action="fy-live-key" ${this._s.busy ? "disabled" : ""}>${esc(t.fyOfferSave)}</button></label>
+      <div class="actionsbar"><button class="link small ib" data-action="fy-track" data-url="https://developer.dhl.com/api-reference/shipment-tracking">${ico("open-in-new")}${esc(t.fyOfferGet)}</button>
+        <button class="link small" data-action="fy-live-off">${esc(t.fyOfferNo)}</button></div></div></div>`;
   }
 
   // No news for longer than expected: some shops never write when a parcel arrived. Frieda asks (and learns the shop);
@@ -3794,14 +3859,17 @@ class FriedaPostfachPanel extends HTMLElement {
   }
 
   // Ready for pick-up: where (and its address), the code to show at the counter, the last day
-  _parcelPickup(p) {
+  // big: the code to show at the counter, large enough to read from the phone
+  _parcelPickup(p, big = false) {
     const t = this.t;
     const pl = p.place;
     if (p.status !== "pickup" || !pl || !(pl.name || pl.address || pl.code)) return "";
-    const code = pl.code
-      ? `<button class="link small ib" data-action="fy-copy" data-v="${esc(pl.code)}" aria-label="${esc(t.fyPickupCopy)}: ${esc(pl.code)}">${ico("content-copy")}${esc(fmt(t.fyPickupCode, pl.code))}</button>`
+    const copy = pl.code
+      ? `<button class="link small ib" data-action="fy-copy" data-v="${esc(pl.code)}" aria-label="${esc(t.fyPickupCopy)}: ${esc(pl.code)}">${ico("content-copy")}${esc(big ? t.fyPickupCopy : fmt(t.fyPickupCode, pl.code))}</button>`
       : "";
-    return `<span class="fy-place">${ico("map-marker-outline")}<span><strong>${esc(pl.name || t.fyPlace.pickup)}</strong>${pl.address ? `<span class="muted">${esc(pl.address)}</span>` : ""}</span>${code}</span>`;
+    const until = big && pl.until ? `<span class="muted">${esc(fmt(t.fyPickupUntil, new Date(`${pl.until}T12:00:00`).toLocaleDateString(this._lang(), { weekday: "long", day: "numeric", month: "long" })))}</span>` : "";
+    const code = big && pl.code ? `<span class="fy-code" aria-label="${esc(fmt(t.fyPickupCode, pl.code))}">${esc(pl.code)}</span>` : "";
+    return `<span class="fy-place ${big ? "big" : ""}">${code}${ico("map-marker-outline")}<span><strong>${esc(pl.name || t.fyPlace.pickup)}</strong>${pl.address ? `<span class="muted">${esc(pl.address)}</span>` : ""}${until}</span>${copy}</span>`;
   }
 
   // DHL's own words for the status (with the user's API key)
@@ -3842,17 +3910,6 @@ class FriedaPostfachPanel extends HTMLElement {
     a.href = href;
     a.rel = "noopener";
     a.click();
-  }
-
-  // What is in a parcel: from its shipping mails, or (until one comes) the order's items
-  _parcelItems(p) {
-    const t = this.t;
-    const items = p.items || [];
-    if (!items.length) return "";
-    const names = items.slice(0, 2).map((i) => `${i.qty > 1 ? `${i.qty} × ` : ""}${i.name}`);
-    const more = Math.max(0, items.length - 2) + (p.items_more || 0); // not shown here, and only counted in the mail
-    const label = [names.join(", "), more > 0 ? fmt(t.fyItemsMore, more) : ""].filter(Boolean).join(" ");
-    return `<span class="fy-items ${p.items_from === "order" ? "ordered" : ""}" aria-label="${esc(fmt(t.fyItemsLabel, label))}">${ico(p.items_from === "order" ? "cart-outline" : "package-variant")}<span>${esc(label)}</span></span>`;
   }
 
   // Where a parcel is: ordered → on its way → today (or ready for pick-up) → delivered; a problem shows at "today"
@@ -3924,8 +3981,16 @@ class FriedaPostfachPanel extends HTMLElement {
           <ul>${p.items.map((i) => `<li><span class="q">${esc(i.qty)} ×</span> <span class="nm">${esc(i.name)}</span>${i.price ? ` <span class="pr">${esc(i.price)}</span>` : ""}</li>`).join("")}</ul>
           ${p.items_more ? `<p class="muted">${esc(fmt(t.fyItemsMore, p.items_more))}</p>` : ""}${p.items_from === "order" ? `<p class="muted">${esc(t.fyItemsOrderHint)}</p>` : ""}</div>`
       : "";
-    return `<div class="fy-where">${contents}<p class="muted">${esc(t.fyWhereHint)}</p><ul class="thread">${sources}</ul>${shopName}${merge}
-      <div class="actionsbar">${["in_transit", "out_for_delivery", "pickup", "problem", "return_received"].includes(p.status) ? `<button class="secondary small" data-action="fy-parcel-arrived" data-id="${esc(p.id)}">${esc(t.fyMarkArrived)}</button>` : ""}<button class="secondary small" data-action="fy-parcel-ignore" data-id="${esc(p.id)}">${esc(t.fyNoParcel)}</button>
+    const name = p.shop || p.carrier || "";
+    const number = p.number
+      ? `<span class="fy-number"><span class="muted">${esc([p.carrier, p.manual ? t.fyManual : ""].filter(Boolean).join(" · "))}</span><button class="link small ib" data-action="fy-copy" data-v="${esc(p.number)}" aria-label="${esc(t.fyNumberCopy)}: ${esc(p.number)}">${ico("content-copy")}${esc(p.number)}</button></span>`
+      : "";
+    const link = p.url
+      ? `<button class="secondary small ib" data-action="fy-track" data-url="${esc(p.url)}">${ico(p.link === "shop" ? "shopping-outline" : "open-in-new")}${esc(p.link === "shop" ? t.fyOrderPage : t.fyTrack)}</button>`
+      : "";
+    const status = `<div class="fy-status">${this._parcelSteps(p)}${this._parcelLive(p)}${s.fyCode === p.id ? "" : this._parcelPickup(p)}${number || link ? `<div class="fy-numline">${number}${link}</div>` : ""}</div>`;
+    return `<div class="fy-where">${status}${contents}${sources ? `<p class="muted">${esc(t.fyWhereHint)}</p><ul class="thread">${sources}</ul>` : ""}${shopName}${merge}
+      <div class="actionsbar"><button class="secondary small" data-action="fy-dismiss" data-kind="package" data-id="${esc(p.id)}" aria-label="${esc(`${t.fyHide}: ${name}`)}">${esc(t.fyHide)}</button>${["in_transit", "out_for_delivery", "pickup", "problem", "return_received"].includes(p.status) ? `<button class="secondary small" data-action="fy-parcel-arrived" data-id="${esc(p.id)}">${esc(t.fyMarkArrived)}</button>` : ""}<button class="secondary small" data-action="fy-parcel-ignore" data-id="${esc(p.id)}">${esc(t.fyNoParcel)}</button>
         ${senders ? `<button class="secondary small danger" data-action="fy-parcel-ignore" data-id="${esc(p.id)}" data-sender="1" data-who="${esc(senders)}">${esc(fmt(t.fyNeverFrom, senders))}</button>` : ""}</div></div>`;
   }
 
@@ -4363,10 +4428,6 @@ class FriedaPostfachPanel extends HTMLElement {
         "hist-undo": () => this._histUndo(el.dataset.id),
         "act-chip": () => this._actView(el.dataset.v),
         "rule-tpl": () => this._ruleTemplate(el.dataset.v),
-        "parcel-day": () => {
-          this._s.parcelDay = el.dataset.v || null;
-          this._render();
-        },
         "day-go": () => this.shadowRoot.querySelector(`[data-widget="${CSS.escape(el.dataset.v)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
         "day-mail": () => {
           this._setTab("activity");
@@ -4397,6 +4458,40 @@ class FriedaPostfachPanel extends HTMLElement {
           this._s.fyParcel = this._s.fyParcel === el.dataset.id ? null : el.dataset.id;
           this._render();
         },
+        "fy-parcel-code": () => {
+          this._s.fyCode = this._s.fyCode === el.dataset.id ? null : el.dataset.id;
+          this._render();
+        },
+        "fy-parcel-add-open": () => {
+          this._s.fyAdd = !this._s.fyAdd;
+          this._render();
+          if (this._s.fyAdd) this.shadowRoot.getElementById("fy-add-number")?.focus();
+        },
+        "fy-parcel-add": () => {
+          const val = (id) => (this.shadowRoot.getElementById(id)?.value || "").trim();
+          const number = val("fy-add-number");
+          if (!number) return this.shadowRoot.getElementById("fy-add-number")?.focus();
+          return this._fyCall({ type: "friedafetch_mail/insights/parcel_add", number, carrier: val("fy-add-carrier"), name: val("fy-add-name") }, () => {
+            this._s.fyAdd = false;
+          }, this.t.fyDone_add);
+        },
+        "fy-live-key": () => {
+          const key = (this.shadowRoot.getElementById("fy-dhl-key")?.value || "").trim();
+          if (!key) return this.shadowRoot.getElementById("fy-dhl-key")?.focus();
+          // the options change restarts the account: the tab is read again when it is back
+          return this._call(async () => {
+            await this._ws({ type: "friedafetch_mail/insights/parcel_live", entry_id: this._s.entryId, key });
+            Object.assign(this._s.insights, { parcel_live_offer: false, parcel_live: "on" });
+            W.announce(this.shadowRoot, this.t.fyOfferSaved, 0);
+            setTimeout(() => this._loadInsights().then(() => this._render()).catch(() => {}), 6000);
+          });
+        },
+        "fy-live-setup": () => {
+          this._s.fyOffer = true;
+          this._render();
+          this.shadowRoot.getElementById("fy-dhl-key")?.focus();
+        },
+        "fy-live-off": () => this._fyCall({ type: "friedafetch_mail/insights/parcel_live", offer_off: true }),
         "fy-parcel-split": () =>
           this._fyCall({ type: "friedafetch_mail/insights/parcel", action: "split", parcel_id: el.dataset.id, message_id: el.dataset.mid }, null, this.t.fyDone_split),
         "fy-parcel-merge": () => {

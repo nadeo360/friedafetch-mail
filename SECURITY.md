@@ -50,7 +50,10 @@ Frieda Postfach extends a Frieda account and inherits its security model
 - **Parcels stay local unless you add a DHL key:** parcels are read from mails with patterns, without AI. Only with
   your own DHL API key (*Options → Parcels*) do the tracking numbers of open DHL parcels go to DHL's tracking API –
   nothing else, at most 8 every 30 minutes. *Ask the shop* opens a draft in your mail app; Frieda sends nothing. The
-  pick-up code is shown in the panel only, never in sensor attributes, events or the assistant's tool.
+  pick-up code is shown in the panel and – only with parcel news switched on – in the notification to your own notify
+  service (so it can be shown at the counter); never in sensor attributes, events or the assistant's tool. The key
+  can also be entered in the panel; it is stored in the options like there and never sent back to the panel. Parcel
+  news go only to the notify service you chose, never as a notification inside Home Assistant.
 - **Admin only:** the panel and its websocket commands require an administrator.
 - **Events stay local but are recorded:** the events `friedafetch_mail_rule_matched`, `friedafetch_mail_rated` and
   `friedafetch_mail_important` carry subject and sender for automations. Like all events they are stored by Home
@@ -133,8 +136,11 @@ Frieda Postfach erweitert ein Frieda-Konto und übernimmt dessen Sicherheitsmode
 - **Pakete bleiben lokal, außer du trägst einen DHL-Schlüssel ein:** Pakete werden mit Mustern aus Mails gelesen,
   ohne KI. Nur mit deinem eigenen DHL-API-Schlüssel (*Optionen → Pakete*) gehen die Sendungsnummern offener DHL-Pakete
   an die Tracking-API von DHL – sonst nichts, höchstens 8 alle 30 Minuten. *Shop fragen* öffnet einen Entwurf in deinem
-  Mailprogramm; Frieda sendet nichts. Der Abholcode erscheint nur im Panel, nie in Sensor-Attributen, Ereignissen oder
-  im Werkzeug für Assistenten.
+  Mailprogramm; Frieda sendet nichts. Der Abholcode erscheint im Panel und – nur mit eingeschalteten Paket-Hinweisen –
+  in der Benachrichtigung an deinen eigenen Benachrichtigungsdienst (zum Vorzeigen am Schalter); nie in
+  Sensor-Attributen, Ereignissen oder im Werkzeug für Assistenten. Den Schlüssel kannst du auch im Panel eintragen; er
+  landet wie dort in den Optionen und geht nie zurück ans Panel. Paket-Hinweise gehen nur an den gewählten
+  Benachrichtigungsdienst, nie als Benachrichtigung in Home Assistant.
 - **Nur Admins:** Panel und WebSocket-Befehle erfordern Administratorrechte.
 - **Ereignisse bleiben lokal, werden aber aufgezeichnet:** Die Ereignisse `friedafetch_mail_rule_matched`,
   `friedafetch_mail_rated` und `friedafetch_mail_important` enthalten Betreff und Absender für Automationen. Wie alle

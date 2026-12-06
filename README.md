@@ -222,7 +222,12 @@ device_id: 0123456789abcdef   # the Frieda Postfach device of an account (defaul
 parcels: true                 # parcels on their way
 important: true               # important mail of today
 title: Mail
+compact: true                 # one line only: "1 today · 1 to pick up (by Fri) · 3 on the way"
 ```
+
+The same line sits on top of the parcel list; a tap on it opens the parcels in the panel. As a small tile there is
+*Frieda Postfach – Pakete* (`type: custom:friedafetch-mail-parcels-card`): only that line, and a tap opens the parcel
+list.
 
 It reads only the account's own sensors, so it also works for users who are not admins (opening a mail in the panel
 needs an admin).
@@ -376,8 +381,12 @@ the mailbox, the activity and the contacts; nothing of it goes to an AI, and not
 - **Today** – first in the tab: a timeline of the day with the parcels coming today (with their time window),
   today's dates, important mails and mails of important senders, a “now” marker and the replies still open below
   *No time*. Each entry leads to its mail or card.
-- **The parcels' week:** above the parcels a bar with the next seven days shows on which day something arrives; a
-  day filters the list.
+- **Parcels by day:** the parcel list is ordered by *Today* (also overdue parcels and problems), *To pick up*,
+  *Tomorrow*, *This week*, *Later*, *No day yet*, *Returns* and *Arrived*. Each parcel has one calm line: what is in it
+  (else the shop), below it when and from whom – such as *10:00–14:00 · Example shop · parcel 2 of 3 (1 here already)*
+  when an order comes in several parcels. Where there is something to do, exactly one question or button sits below it;
+  for a parcel to pick up, **Code** shows the pick-up code large, to show at the counter. A tap on the parcel opens the
+  details: progress, time window, live status, tracking number (to copy), *Track*, contents and *Where from?*.
 - **Your week** – what arrived (compared with the week before), what rules handled, how often the AI was right (rated
   minus corrected), what is still unread. Small lines show the last eight weeks of mails, rules and accuracy
   (Frieda Postfach keeps a summary of every completed week; the activity itself keeps 30 days). *Handled without
@@ -414,7 +423,7 @@ the mailbox, the activity and the contacts; nothing of it goes to an AI, and not
   different tracking number makes a parcel of its own). Until then the row shows the order's items with a cart
   (“as ordered”). An order without items (a download) and a mail with nothing but a word like “versendet” (a request
   sent) are no parcels; only ordered ones do not count as on their way.
-  **Where from?** (the ⓘ button of a parcel) lists the mails it was put together from, newest first, with what Frieda
+  **Where from?** (in the details of a parcel) lists the mails it was put together from, newest first, with what Frieda
   read in each (number, order, expected day, the shop it names). If something went wrong you can correct it there:
   *Make it a parcel of its own* takes a mail out, *Belongs to* + *Merge* joins two parcels, *Not a parcel* hides it,
   and *Never parcels from …* ignores the sender's domain from then on (*Undo* next to *No parcels from* in the card).
@@ -443,7 +452,18 @@ the mailbox, the activity and the contacts; nothing of it goes to an AI, and not
   before the last day) and `reminder: late` (once). Under *Options → Parcels* you can enter your own free DHL API key
   (developer.dhl.com, “Shipment Tracking – Unified”): Frieda then asks DHL about every 30 minutes for the status of open
   DHL parcels – only their tracking numbers go to DHL. Assistants get the tool `icloud_parcels` (“when does my parcel
-  come?”, “where do I pick it up?”).
+  come?”, “where do I pick it up?”). With open DHL parcels and no key yet, the parcel list offers the live status
+  (*Set up* with a link to the key, or *Not needed*).
+  **News on the phone:** with a notify service under *Options → Automation* (such as the Companion app), Frieda tells
+  you when a parcel arrived and where it was left, when one is ready to pick up (with place, code and last day, button
+  *Picked up*), about problems and when one is overdue (button *It came*). In the morning one message names everything
+  that comes today or waits to be picked up (*Options → Parcels*, 7:30 by default; empty = off); a parcel it names does
+  not come again with "Coming today". With a *person*, Frieda reminds you once on coming home of parcels at a
+  neighbour's or to pick up. A tap on a notification opens the parcel list. Without a notify service there is no parcel
+  news (not in Home Assistant either).
+  **A parcel by hand:** *+ Parcel* takes a tracking number without a mail (from a person, a marketplace); the carrier is
+  found from the number or chosen. A mail with that number later joins this parcel; with a DHL key the live status
+  follows it. *Undo* takes it back.
 - **Important senders** – contact groups (or every contact) and addresses or domains you name. Their mail is never lost
   among the rest: the AI rates it at least as important, and it is announced right away also without AI sorting.
   The activity marks them with a star.

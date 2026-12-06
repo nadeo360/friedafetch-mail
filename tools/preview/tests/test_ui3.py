@@ -26,22 +26,6 @@ def test_today_as_a_timeline(open_panel) -> None:
     assert all(t.startswith("Antwort an") for t in texts[later + 1 :])  # replies have no hour
 
 
-def test_the_parcels_week(open_panel) -> None:
-    panel = open_panel("postfach", "tab=foryou")
-    _foryou(panel)
-    days = panel.js(
-        "return [...root.querySelectorAll('.pweek .pday')].map((b) => [b.textContent.replace(/\\s+/g, ' ').trim(), b.classList.contains('has')]);"
-    )
-    assert len(days) == 8 and days[0][0] == "Alle" and days[1][1]  # "All", then today with a parcel
-    panel.click(".pweek .pday:nth-child(2)", 300)
-    shops = panel.js(
-        "return [...root.querySelectorAll('[data-widget=\"fy-parcels\"] .fy-row strong')].map((n) => n.textContent);"
-    )
-    assert shops == ["Shop Versand", "Lampenwelt"]  # overdue: still expected, today
-    panel.click(".pweek .pday.all", 300)
-    assert panel.count('[data-widget="fy-parcels"] .fy-row') >= 4
-
-
 def test_quick_filter_chips_on_a_tablet(browser, site) -> None:
     ctx = browser.new_context(viewport={"width": 834, "height": 1100}, has_touch=True)
     page = ctx.new_page()

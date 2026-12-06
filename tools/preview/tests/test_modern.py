@@ -58,12 +58,13 @@ def test_for_you_hides_and_corrects_with_undo(open_panel) -> None:
     panel = open_panel("postfach", "tab=foryou")
     panel.js("el._setTab('foryou'); await wait(600);")
     parcels = panel.js("return el._s.insights.parcels.map((p) => p.id);")
-    panel.click('[data-widget="fy-parcels"] [data-action="fy-dismiss"]', 500)
+    panel.click('[data-widget="fy-parcels"] .fy-open', 400)  # hiding is in the details
+    panel.click('[data-widget="fy-parcels"] .fy-where [data-action="fy-dismiss"]', 500)
     assert panel.js(UNDO) == "Paket ausgeblendet"
     panel.click(".undobar [data-undo]", 500)
     assert panel.js("return el._s.insights.parcels.map((p) => p.id);") == parcels
     # "Never parcels from …" no longer asks first: it is undone the same way
-    panel.click('[data-widget="fy-parcels"] [data-action="fy-parcel-open"]', 400)
+    panel.js("el._s.fyParcel = root.querySelector('.fy-row').dataset.parcel; el._render(); await wait(300);")
     panel.click('.fy-where [data-action="fy-parcel-ignore"][data-sender="1"]', 500)
     assert panel.count("[role=alertdialog]") == 0
     assert panel.js("return el._s.insights.parcel_ignored.length;") > 0
@@ -133,10 +134,11 @@ def test_swiping_a_mail_on_a_phone(open_panel) -> None:
 def test_parcel_steps_and_the_time_window_of_today(open_panel) -> None:
     panel = open_panel("postfach", "tab=foryou")
     panel.js("el._setTab('foryou'); await wait(600);")
-    rows = panel.js(
-        "return [...root.querySelectorAll('[data-widget=\"fy-parcels\"] .pstep')].map((n) => n.getAttribute('aria-label'));"
-    )
-    assert "Fortschritt: Heute" in rows and "Fortschritt: Zugestellt" in rows
+    step = "return root.querySelector('.fy-where .pstep').getAttribute('aria-label');"
+    panel.click('.fy-row[data-parcel="k3"] .fy-open', 300)  # the steps are in the details
+    assert panel.js(step) == "Fortschritt: Zugestellt"
+    panel.click('.fy-row[data-parcel="k1"] .fy-open', 300)
+    assert panel.js(step) == "Fortschritt: Heute"
     window = panel.js("return root.querySelector('.pwin')?.getAttribute('aria-label');")
     assert window.startswith("Zeitfenster 10:00–14:00, jetzt ")
     assert panel.count(".pwin") == 1  # only the parcel that comes today with a window

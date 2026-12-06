@@ -280,22 +280,18 @@ def test_parcels_show_what_is_in_them(open_panel) -> None:
     panel = open_panel("postfach", "tab=foryou")
     panel.js("el._setTab('foryou'); await wait(500);")
     rows = panel.js(
-        "return [...root.querySelectorAll('[data-widget=\"fy-parcels\"] .fy-row')].map((r) => ({"
-        " shop: r.querySelector('strong').textContent, items: r.querySelector('.fy-items')?.textContent.trim() || null,"
-        " ordered: !!r.querySelector('.fy-items.ordered'), step: r.querySelector('.pstep')?.getAttribute('aria-label') }));"
+        "return Object.fromEntries([...root.querySelectorAll('[data-widget=\"fy-parcels\"] .fy-row')].map((r) =>"
+        " [r.dataset.parcel, [r.querySelector('strong').textContent, r.querySelector('.fy-line').textContent]]));"
     )
-    by = {r["shop"]: r for r in rows}
-    assert by["Shop Versand"]["items"] == "2 × Sofa-Kissen Leinen, Salbeigrün, Kuscheldecke Waffelpiqué 150 × 200 cm"
-    assert by["eBay"]["items"] == "Schweberegal Wandregal Esche Whiskey +2 weitere"
-    assert by["Amazon.de"]["ordered"] and by["Amazon.de"]["step"] == "Fortschritt: Bestellt"
-    assert by["Gartenmarkt"]["items"] is None  # nothing known: nothing shown
+    # what is in it names the parcel; the shop follows in the line
+    assert rows["k1"][0] == "2 × Sofa-Kissen Leinen, Salbeigrün +1 weitere" and "Shop Versand" in rows["k1"][1]
+    assert rows["k4"][0] == "Schweberegal Wandregal Esche Whiskey +2 weitere" and "eBay" in rows["k4"][1]
+    assert rows["k3"][0] == "Gartenmarkt"  # nothing known: the shop
     assert (
-        panel.text('[data-widget="fy-parcels"] .chead .badge') == "7"
+        panel.text('[data-widget="fy-parcels"] .chead .badge') == "8"
     )  # ordered, assumed delivered and returns are not on their way
     # "Where from?": the contents with quantity and price, and which mail listed them
-    panel.js(
-        'root.querySelectorAll(\'[data-widget="fy-parcels"] [data-action="fy-parcel-open"]\')[0].click(); await wait(300);'
-    )
+    panel.js("root.querySelector('.fy-row[data-parcel=\"k1\"] .fy-open').click(); await wait(300);")
     box = panel.js(
         "const b = root.querySelector('.fy-where .fy-contents'); return { head: b.querySelector('h4').textContent.trim(),"
         " rows: [...b.querySelectorAll('li')].map((l) => l.textContent.replace(/\\s+/g, ' ').trim()) };"

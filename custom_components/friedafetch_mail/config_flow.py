@@ -9,6 +9,8 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -19,6 +21,7 @@ from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
+    TimeSelector,
 )
 
 from .const import (
@@ -42,6 +45,9 @@ from .const import (
     CONF_EVENTS_CALENDAR,
     CONF_FOLLOWUP_DAYS,
     CONF_PARCEL_CALENDAR,
+    CONF_PARCEL_MORNING,
+    CONF_PARCEL_NOTIFY,
+    CONF_PARCEL_PERSON,
     CONF_RULES_AUTO,
     CONF_RULES_INTERVAL,
     CONF_RULES_PUSH,
@@ -60,6 +66,8 @@ from .const import (
     DEFAULT_BIRTHDAY_SENSOR,
     DEFAULT_FOLLOWUP_DAYS,
     DEFAULT_PARCEL_CALENDAR,
+    DEFAULT_PARCEL_MORNING,
+    DEFAULT_PARCEL_NOTIFY,
     DEFAULT_RULES_AUTO,
     DEFAULT_RULES_INTERVAL,
     DEFAULT_RULES_PUSH,
@@ -210,6 +218,9 @@ class FriedaPostfachOptionsFlow(OptionsFlow):
         """Parcels: the calendar, and DHL's live status with the user's own key (opt-in)."""
         if user_input is not None:
             user_input[CONF_DHL_API_KEY] = str(user_input.get(CONF_DHL_API_KEY) or "").strip()
+            # emptied fields are left out of the form's answer: they must clear the option, not keep it
+            user_input[CONF_PARCEL_MORNING] = str(user_input.get(CONF_PARCEL_MORNING) or "")[:5]
+            user_input[CONF_PARCEL_PERSON] = str(user_input.get(CONF_PARCEL_PERSON) or "")
             return self.async_create_entry(data={**self.config_entry.options, **user_input})
         vol = _vol()
         opts = dict(self.config_entry.options)
@@ -218,6 +229,16 @@ class FriedaPostfachOptionsFlow(OptionsFlow):
                 vol.Required(
                     CONF_PARCEL_CALENDAR, default=opts.get(CONF_PARCEL_CALENDAR, DEFAULT_PARCEL_CALENDAR)
                 ): BooleanSelector(),
+                vol.Required(
+                    CONF_PARCEL_NOTIFY, default=opts.get(CONF_PARCEL_NOTIFY, DEFAULT_PARCEL_NOTIFY)
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_PARCEL_MORNING,
+                    description={"suggested_value": opts.get(CONF_PARCEL_MORNING, DEFAULT_PARCEL_MORNING) or None},
+                ): TimeSelector(),
+                vol.Optional(
+                    CONF_PARCEL_PERSON, description={"suggested_value": opts.get(CONF_PARCEL_PERSON) or None}
+                ): EntitySelector(EntitySelectorConfig(domain="person")),
                 vol.Optional(
                     CONF_DHL_API_KEY, description={"suggested_value": opts.get(CONF_DHL_API_KEY) or ""}
                 ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),

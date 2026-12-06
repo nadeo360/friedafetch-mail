@@ -78,7 +78,7 @@ export const STYLE = `
   .row label { min-width: 170px; color: var(--secondary-text-color); font-size: 13px; }
   .row label.opt { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: var(--primary-text-color); font-size: 14px; cursor: pointer; }
   .row select { min-width: 240px; }
-  input[type=text], select { font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--divider-color, #ccc); border-radius: 6px; background: var(--card-background-color, #fff); color: var(--primary-text-color); min-width: 160px; }
+  input[type=text], input[type=password], select { font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--divider-color, #ccc); border-radius: 6px; background: var(--card-background-color, #fff); color: var(--primary-text-color); min-width: 160px; }
   input[type=text].grow { flex: 1; min-width: 200px; }
   .cond { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 190px) minmax(0, 1fr) 40px; gap: 8px; margin-bottom: 8px; align-items: center; }
   .cond select, .cond input[type=text] { width: 100%; min-width: 0; box-sizing: border-box; }
@@ -644,7 +644,6 @@ export const STYLE = `
 
   /* ---------------------------------------------------------------- parcels: steps and today's window */
   .pstep { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; max-width: 420px; }
-  .fy-items { display: flex; align-items: flex-start; gap: 5px; margin-top: 3px; font-size: 13px; color: var(--primary-text-color); --mdc-icon-size: 15px; }
   /* a parcel without news: the question whether it came, and the answer right there */
   .fy-quiet { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--warning-color, #ffa600) 10%, transparent); color: var(--primary-text-color); --mdc-icon-size: 16px; }
   .fy-quiet > ha-icon { color: var(--frieda-text-warn); }
@@ -661,9 +660,6 @@ export const STYLE = `
   .fy-place .copied ha-icon { color: var(--frieda-text-ok); }
   .ai-cat .tx .fy-place .muted, .ai-cat .tx .fy-live span { white-space: normal; overflow: visible; }
   .fy-live { display: flex; align-items: flex-start; gap: 5px; margin-top: 4px; font-size: 12.5px; --mdc-icon-size: 14px; }
-  .fy-items ha-icon { flex: none; margin-top: 1px; color: var(--secondary-text-color); }
-  .fy-items span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .fy-items.ordered { color: var(--secondary-text-color); }
   .fy-contents { border: 1px solid var(--divider-color, #e0e0e0); border-radius: 10px; padding: 8px 10px; }
   .fy-contents h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 600; --mdc-icon-size: 16px; }
   .fy-contents ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -685,6 +681,45 @@ export const STYLE = `
   .pwin small { position: absolute; top: 11px; font-size: 10px; color: var(--secondary-text-color); }
   .pwin .p0 { left: 0; }
   .pwin .p1 { right: 0; }
+  /* parcels by when they come: one calm line each, the details on a tap */
+  .fy-group { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: var(--secondary-text-color); letter-spacing: .01em; }
+  .fy-group:first-of-type { margin-top: 4px; }
+  .fy-group .n { font-weight: 500; font-variant-numeric: tabular-nums; }
+  .ai-cat.fy-row { flex-wrap: wrap; align-items: flex-start; }
+  .fy-extra { flex: 1 0 100%; min-width: 0; padding-left: 42px; box-sizing: border-box; }
+  .fy-extra > :first-child { margin-top: 2px; }
+  .ai-cat.fy-row > .fy-ic, .ai-cat.fy-row > button { margin-top: 2px; }
+  .ai-cat.fy-row > .tx { flex: 1 1 0; }
+  .ai-cat.fy-row > button.icon { flex: none; }
+  @media (max-width: 600px) { .ai-cat.fy-row { gap: 6px; padding: 8px; } .ai-cat.fy-row > .fy-ic { width: 28px; height: 28px; } .fy-extra { padding-left: 0; } }
+  @media (max-width: 600px) { .fy-open strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
+  .fy-open { display: grid; gap: 1px; width: 100%; min-width: 0; min-height: 0; padding: 2px 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+  .fy-open:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  .fy-open strong, .fy-open .fy-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fy-open .fy-line { font-size: 13px; color: var(--secondary-text-color); }
+  .fy-row.done { background: none; }
+  .fy-row.done .fy-open strong { font-weight: 500; }
+  .fy-status { display: grid; gap: 6px; }
+  .fy-numline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .fy-number { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 13px; }
+  .fy-number .ib, .fy-code { font-variant-numeric: tabular-nums; }
+  .fy-number .copied ha-icon { color: var(--frieda-text-ok); }
+  .fy-place.big { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; padding: 12px; }
+  .fy-place.big .fy-code { grid-column: 1 / -1; font-size: 26px; font-weight: 600; letter-spacing: .06em; line-height: 1.25; overflow-wrap: anywhere; user-select: all; }
+  @media (max-width: 600px) { .fy-place.big { grid-template-columns: auto minmax(0, 1fr); } .fy-place.big > .ib { grid-column: 1 / -1; justify-self: start; } }
+  .fy-add { display: grid; gap: 10px; margin: 0 0 12px; padding: 12px; border: 1px solid var(--divider-color, #e0e0e0); border-radius: 12px; }
+  .fy-add p { margin: 0; font-size: 13px; }
+  .fy-add label { display: grid; gap: 4px; font-size: 13px; }
+  .fy-add input, .fy-add select { width: 100%; box-sizing: border-box; }
+  @media (min-width: 720px) { .fy-add { grid-template-columns: 1.3fr 1fr 1.3fr auto; align-items: end; } .fy-add p { grid-column: 1 / -1; } .fy-add .actionsbar { margin: 0; } }
+  .fy-offer { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--primary-color) 6%, transparent); --mdc-icon-size: 20px; }
+  .fy-offer > ha-icon { flex: none; color: var(--primary-color); margin-top: 1px; }
+  .fy-offer > div { display: grid; gap: 8px; min-width: 0; flex: 1; }
+  .fy-offer p { margin: 0; font-size: 13px; }
+  .fy-offer input { flex: 1 1 200px; min-width: 0; }
+  .fy-offer .actionsbar { margin: 0; }
+  .fy-offer.short { align-items: center; flex-wrap: wrap; padding: 10px 12px; }
+  .fy-offer.short > div { flex: 1 1 220px; gap: 2px; }
 
   /* ---------------------------------------------------------------- the week: trend lines */
   .fy-tile { position: relative; }
@@ -836,17 +871,6 @@ export const STYLE = `
   ol.daytl li.now .dl::before { content: ""; width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; background: var(--primary-color); }
   ol.daytl li.later .dx { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--secondary-text-color); cursor: default; padding-top: 12px; }
   @media (max-width: 600px) { ol.daytl li { grid-template-columns: 76px 22px minmax(0, 1fr); gap: 4px; } ol.daytl li .dt { font-size: 12px; white-space: normal; overflow-wrap: anywhere; } }
-
-  /* ---------------------------------------------------------------- the parcels' week */
-  .pweek { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 10px; padding: 2px; }
-  .pweek::-webkit-scrollbar { display: none; }
-  .pday { flex: 1 0 52px; display: grid; justify-items: center; gap: 1px; padding: 6px 4px; min-height: 0; border-radius: 12px; border: 1px solid var(--divider-color, #e0e0e0); background: none; color: inherit; font: inherit; cursor: pointer; }
-  .pday small { font-size: 11px; color: var(--secondary-text-color); text-transform: capitalize; }
-  .pday b { font-size: 16px; }
-  .pday .pdots { height: 10px; line-height: 10px; color: var(--primary-color); letter-spacing: 1px; }
-  .pday:not(.has):not(.all) { opacity: .6; }
-  .pday.all { flex: 0 0 auto; padding: 6px 12px; align-content: center; }
-  .pday.on { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 10%, transparent); opacity: 1; }
 
   /* ---------------------------------------------------------------- quick-filter chips (when the views' rail is hidden) */
   .vchips { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 0 2px; }

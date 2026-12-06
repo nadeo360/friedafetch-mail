@@ -34,6 +34,7 @@ from .actions import ACTIONS, ActionError, async_act
 from .activity import summarize
 from .ai import AiSortError
 from .const import (
+    CONF_DHL_API_KEY,
     CONF_DIGEST_TIME,
     CONF_RULES_AUTO,
     CONF_RULES_INTERVAL,
@@ -114,6 +115,8 @@ async def async_setup_frontend(hass: HomeAssistant, version: str) -> None:
         ws_insights_event,
         ws_insights_unsubscribe,
         ws_insights_parcel,
+        ws_insights_parcel_add,
+        ws_insights_parcel_live,
     ):
         websocket_api.async_register_command(hass, command)
     # the dashboard card (parcels today, important mail, problems) for every dashboard of the user
@@ -1293,3 +1296,54 @@ async def ws_insights_parcel(
     else:
         await insights.async_parcel_ignore(msg["parcel_id"], sender=msg["sender"])
     connection.send_result(msg["id"], await insights.async_get())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/insights/parcel_add",
+        vol.Optional("entry_id"): str,
+        vol.Required("number"): vol.All(str, vol.Length(min=1, max=60)),
+        vol.Optional("carrier"): vol.All(str, vol.Length(max=20)),
+        vol.Optional("name"): vol.All(str, vol.Length(max=60)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_insights_parcel_add(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """A parcel by its tracking number, typed by the user (no mail about it); the carrier is found from the number
+    when not named."""
+    insights = _insights(hass, msg.get("entry_id"))
+    await insights.async_parcel_add(msg["number"], carrier=msg.get("carrier") or None, name=msg.get("name") or "")
+    connection.send_result(msg["id"], await insights.async_get())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/insights/parcel_live",
+        vol.Optional("entry_id"): str,
+        vol.Exclusive("key", "live"): vol.All(str, vol.Length(min=8, max=200)),
+        vol.Exclusive("offer_off", "live"): True,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_insights_parcel_live(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """DHL's live status from the panel: the user's own key (kept in the options, as there) or "not wanted"."""
+    entry = _entry(hass, msg.get("entry_id"))
+    insights = _insights(hass, msg.get("entry_id"))
+    if msg.get("offer_off"):
+        await insights.async_live_offer_off()
+        connection.send_result(msg["id"], await insights.async_get())
+        return
+    key = str(msg.get("key") or "").strip()
+    if not key:
+        raise ActionError("Which key?")
+    # the options change reloads the account; the panel reads the tab again afterwards
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_DHL_API_KEY: key})
+    connection.send_result(msg["id"], {"saved": True})

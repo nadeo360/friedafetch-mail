@@ -211,8 +211,9 @@ function derive(data, rows) {
     k9: [src("<k9a@example>", "Ihre Bestellung L-20931 ist unterwegs", 60 * 24 * 5, "in_transit", { number: "01234567890999", order: "L-20931", eta: new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10) })],
     k10: [src("<k10a@example>", "Wir haben Ihre Rücksendung erhalten", 60 * 24 * 15, "return_received", { order: "M-5531" })],
     k11: [src("<k11a@example>", "Ihr Paket ist unterwegs", 60 * 5, "in_transit", { number: "00340434161094000077" })],
+    k12: [src("<k12a@example>", "Ihre Sendung wurde im Briefkasten zugestellt", 60 * 5, "delivered", { number: "00340434161094000002", order: "4711-2026", place: "mailbox" })],
   };
-  const senders = { k1: ["dhl.de", "shop.example"], k2: ["myhermes.de"], k3: ["dpd.de"], k4: ["ebay.com"], k5: ["amazon.de"], k6: ["huellen.example"], k7: ["tee.example"], k8: ["dhl.de"], k9: ["lampen.example", "dpd.de"], k10: ["modehaus.example"], k11: ["dhl.de"] };
+  const senders = { k1: ["dhl.de", "shop.example"], k2: ["myhermes.de"], k3: ["dpd.de"], k4: ["ebay.com"], k5: ["amazon.de"], k6: ["huellen.example"], k7: ["tee.example"], k8: ["dhl.de"], k9: ["lampen.example", "dpd.de"], k10: ["modehaus.example"], k11: ["dhl.de"], k12: ["dhl.de", "shop.example"], k13: [] };
   // what is in them: from the shipping mail (k1, k4), or as ordered (k5)
   const item = (name, qty = 1, price = null) => ({ name, qty, price });
   const contents = {
@@ -248,6 +249,8 @@ function derive(data, rows) {
       shop_set: parcel.shop_set ?? false,
       eta_guess: parcel.eta_guess ?? null,
       shop_guess: parcel.shop_guess ?? null,
+      manual: parcel.manual ?? false,
+      part: parcel.part ?? null,
     });
   }
 }
@@ -273,7 +276,11 @@ function insights(data, rows) {
     undo: null,
     week: { from: ago(7), to: new Date().toISOString(), mails: rows.length, mails_before: Math.max(1, rows.length - 3), by_rules: rows.filter((r) => r.kind === "rule").length, by_ai: rows.filter((r) => r.kind === "ai").length, rated, corrected, accuracy: rated ? Math.round((100 * (rated - corrected)) / rated) : null, unread: rows.filter((r) => r.state?.seen === false).length, top_senders: [{ sender: "news@gartenmarkt.example", count: 3 }], waiting: 2, proposals: 2, never_opened: 1, parcels: 2, trend },
     parcels: [
-      { id: "k1", carrier: "DHL", number: "00340434161094000001", url: "https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=00340434161094000001", shop: "Shop Versand", order: "4711-2026", status: "out_for_delivery", eta: day(0), window: "10:00–14:00", subject: "Ihre Sendung kommt heute", updated: ago(0.1), link: "carrier" },
+      { id: "k1", carrier: "DHL", number: "00340434161094000001", url: "https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=00340434161094000001", shop: "Shop Versand", order: "4711-2026", status: "out_for_delivery", eta: day(0), window: "10:00–14:00", subject: "Ihre Sendung kommt heute", updated: ago(0.1), link: "carrier", part: { n: 2, of: 2, done: 1 } },
+      // the first parcel of the same order: in the mailbox since this morning
+      { id: "k12", carrier: "DHL", number: "00340434161094000002", url: "https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=00340434161094000002", shop: "Shop Versand", order: "4711-2026", status: "delivered", eta: null, window: null, subject: "Ihre Sendung wurde im Briefkasten zugestellt", updated: ago(0.2), link: "carrier", place: { kind: "mailbox" }, part: { n: 1, of: 2, done: 1 } },
+      // added by hand: a tracking number from a person, no mail about it
+      { id: "k13", carrier: "GLS", number: "123456789012", url: "https://gls-group.com/DE/de/paketverfolgung?match=123456789012", shop: "Von Oma", shop_set: true, order: null, status: "in_transit", eta: null, window: null, subject: "", updated: ago(1), link: "carrier", manual: true },
       { id: "k2", carrier: "Hermes", number: "H1001234567890123456", url: "https://www.myhermes.de/empfangen/sendungsverfolgung/sendungsinformation/#H1001234567890123456", shop: "Möbelhaus", order: null, status: "in_transit", eta: day(3), window: null, subject: "Ihre Bestellung ist unterwegs", updated: ago(1), link: "carrier" },
       { id: "k3", carrier: "DPD", number: "01234567890123", url: "https://tracking.dpd.de/status/de_DE/parcel/01234567890123", shop: "Gartenmarkt", order: null, status: "delivered", eta: null, window: null, subject: "Ihr Paket wurde zugestellt", updated: ago(0.6), link: "carrier" },
       { id: "k4", carrier: null, number: null, url: "https://www.ebay.de/mye/myebay/purchase", shop: "eBay", order: "12-34567-89012", status: "in_transit", eta: day(2), window: null, subject: "Ihre Bestellung ist unterwegs", updated: ago(0.8), link: "shop" },
@@ -317,6 +324,9 @@ function insights(data, rows) {
     parcel_silent: ["tee.example"],
     parcel_live: null,
     parcel_live_error: null,
+    parcel_live_offer: true,
+    parcel_phone: true,
+    parcel_carriers: [["dhl", "DHL"], ["dpd", "DPD"], ["hermes", "Hermes"], ["gls", "GLS"], ["ups", "UPS"], ["fedex", "FedEx"], ["post_at", "Österreichische Post"], ["amazon", "Amazon Logistics"]].map(([id, name]) => ({ id, name })),
     vip: { groups: ["Familie"], senders: 1, known: 4, notify: true },
     weekly_day: "sun",
     events_calendar: null,
@@ -753,6 +763,20 @@ export function install({ data, q }) {
       }
       fy.week.parcels = fy.parcels.filter((x) => !["delivered", "ordered", "return_started", "return_received", "refunded"].includes(x.status)).length;
       return fy;
+    }
+    if (m.type === "friedafetch_mail/insights/parcel_add") {
+      const number = String(m.number || "").replace(/[\s-]+/g, "").toUpperCase();
+      if (!/^[A-Z0-9][A-Z0-9.]{5,38}[A-Z0-9]$/.test(number) || (number.match(/\d/g) || []).length < 6) throw new Error("Das ist keine Sendungsnummer");
+      if (fy.parcels.some((x) => x.number === number)) throw new Error("Dieses Paket steht schon in der Liste");
+      remember(snapshot());
+      const carrier = (fy.parcel_carriers.find((c) => c.id === m.carrier) || (/^JJD|^00340/.test(number) ? { name: "DHL" } : /^1Z/.test(number) ? { name: "UPS" } : { name: null })).name;
+      fy.parcels.push({ id: `hand-${number}`, kind: "parcel", carrier, number, url: null, link: null, shop: m.name || null, shop_set: !!m.name, order: null, status: "in_transit", eta: null, window: null, subject: "", updated: new Date().toISOString(), manual: true, sources: [], senders: [], items: [], items_more: 0, items_from: null, quiet: null, arrived: null, place: null, late: null, live: null, ask_to: null, eta_guess: null, shop_guess: null, part: null });
+      return fy;
+    }
+    if (m.type === "friedafetch_mail/insights/parcel_live") {
+      if (m.offer_off) fy.parcel_live_offer = false;
+      else Object.assign(fy, { parcel_live: "on", parcel_live_offer: false });
+      return m.offer_off ? fy : { saved: true };
     }
     if (m.type === "friedafetch_mail/insights/calendars") {
       return { calendars: [{ id: "home", name: "Zuhause", color: "#34c759" }, { id: "work", name: "Arbeit", color: "#007aff" }], default: null };

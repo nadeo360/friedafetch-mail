@@ -41,13 +41,18 @@ from . import tracking
 from .activity import TRASH, TRASH_NAMES, _ts
 from .const import (
     CONF_DHL_API_KEY,
+    CONF_DIGEST_NOTIFY,
     CONF_EVENTS_CALENDAR,
     CONF_FOLLOWUP_DAYS,
+    CONF_PARCEL_MORNING,
+    CONF_PARCEL_NOTIFY,
     CONF_VIP_GROUPS,
     CONF_VIP_NOTIFY,
     CONF_VIP_SENDERS,
     CONF_WEEKLY_DAY,
     DEFAULT_FOLLOWUP_DAYS,
+    DEFAULT_PARCEL_MORNING,
+    DEFAULT_PARCEL_NOTIFY,
     DEFAULT_VIP_NOTIFY,
     DOMAIN,
     EVENT_PACKAGE,
@@ -109,6 +114,8 @@ LEARN_SAMPLES = 30  # delivery times kept per carrier and per shop (the newest)
 LEARN_KEYS = 80
 LIVE_EVERY = 1800  # seconds between two looks at DHL's live status (with the user's own API key)
 LIVE_PER_LOOK = 8  # DHL parcels asked per look (the free key allows 250 requests a day)
+MORNING_HOURS = 4  # the morning message is sent this long after its time (Home Assistant may start late)
+PANEL_PARCELS = "/frieda-postfach?view=parcels"  # a tap on a parcel notification opens the list
 PACKAGE_READS = 40  # shipping mails read per look (each once)
 MAX_PARSED = 1000
 MAX_FIXES = 200  # corrections of parcels by hand, kept by their mails' Message-IDs
@@ -296,6 +303,8 @@ class Insights:
         # learned delivery times: "carrier:dhl" / "shop:zotter.at" -> {first Message-ID of a parcel: days}
         self.parcel_learn: dict[str, dict[str, int]] = {}
         self._live_at = 0.0
+        self.morning_sent: str | None = None  # the day of the last morning message about parcels
+        self.live_offer_off = False  # the user does not want DHL's live status offered in the panel
         self.live_error: str | None = None  # "auth": DHL refused the key; "limited": too many requests today
         self.weeks: dict[str, dict[str, Any]] = {}  # ISO week -> its numbers (for the trend lines)
         self._undo: dict[str, Any] | None = None  # the last dismissal or parcel correction, for "Undo" (memory only)
@@ -325,9 +334,13 @@ class Insights:
         self.parcel_fixes = list(data.get("parcel_fixes") or [])
         self.parcel_learn = {str(k): dict(v) for k, v in (data.get("parcel_learn") or {}).items()}
         self.weeks = dict(data.get("weeks") or {})
+        self.morning_sent = data.get("morning_sent")
+        self.live_offer_off = bool(data.get("live_offer_off"))
         if data.get("parser") != shipping.PARSER:
-            # the patterns learned more: the shipping mails of the last weeks are read again with them
-            self.packages, self.parsed = [], []
+            # the patterns learned more: the shipping mails of the last weeks are read again with them (a parcel
+            # added by hand stays: its mails, if any come, join it again by its number)
+            self.packages = [p for p in self.packages if p.get("manual")]
+            self.parsed = []
             self._subs_at = 0.0
         self._last_uid = data.get("last_uid")
         self._validity = data.get("validity")
@@ -350,6 +363,8 @@ class Insights:
             "parcel_silent": self.parcel_silent,
             "parcel_fixes": self.parcel_fixes[-MAX_FIXES:],
             "parcel_learn": dict(list(self.parcel_learn.items())[-LEARN_KEYS:]),
+            "morning_sent": self.morning_sent,
+            "live_offer_off": self.live_offer_off,
             "last_uid": self._last_uid,
             "validity": self._validity,
         }
@@ -1219,6 +1234,7 @@ class Insights:
         await self.async_load()
         async with self._lock:
             changed = self._remind()
+            changed |= self._morning()
             key = str(self.opts.get(CONF_DHL_API_KEY) or "").strip()
             if key and time.time() - self._live_at >= LIVE_EVERY:
                 self._live_at = time.time()
@@ -1283,6 +1299,7 @@ class Insights:
                 **extra,
             },
         )
+        self._tell(parcel, status, before, extra.get("reminder"))
 
     def _remind(self) -> bool:
         """Once per parcel and occasion: the last day to pick a parcel up has come, a parcel is overdue. Fired as
@@ -1304,6 +1321,277 @@ class Insights:
                 self._fire(p, str(p.get("status")), p.get("status"), reminder=tag.split(":", 1)[0])
                 changed = True
         return changed
+
+    # ------------------------------------------------------ parcels on the phone
+    def _phone(self) -> bool:
+        """Parcel news go to the phone only with a notify service chosen (never as notifications in HA)."""
+        service = str(self.opts.get(CONF_DIGEST_NOTIFY) or "").removeprefix("notify.")
+        return (
+            self._notify is not None
+            and bool(service)
+            and bool(self.opts.get(CONF_PARCEL_NOTIFY, DEFAULT_PARCEL_NOTIFY))
+            and self._hass.services.has_service("notify", service)
+        )
+
+    def _send_soon(self, title: str, message: str, *, tag: str, actions: list[tuple[str, str]] | None = None) -> None:
+        notify = self._notify
+        if notify is None:
+            return
+
+        async def send() -> None:
+            try:
+                await notify(title, message, actions=actions, tag=tag, url=PANEL_PARCELS)
+            except Exception as err:  # noqa: BLE001 - a failed push must not break reading the mails
+                _LOGGER.debug("Parcels: the notification failed: %s", err)
+
+        self._hass.async_create_task(send(), "frieda_postfach_parcel_notify")
+
+    def _label(self, p: dict[str, Any]) -> str:
+        """What a parcel is called in a message: the first thing in it, and its shop (or carrier)."""
+        listed, _more, _kind = self.parcel_items(p)
+        first = str(listed[0]["name"]) if listed else ""
+        if len(first) > 40:
+            first = first[:39].rstrip() + "…"
+        shop = p.get("shop_set") or p.get("shop") or p.get("shop_hint") or shipping.carrier_name(p.get("carrier"))
+        return " – ".join(x for x in (first, shop) if x) or ("Ein Paket" if self._de else "A parcel")
+
+    def _weekday(self, iso: str) -> str:
+        try:
+            day = date.fromisoformat(iso)
+        except ValueError:
+            return iso
+        today = dt_util.now().date()
+        if day == today:
+            return "heute" if self._de else "today"
+        if day == today + timedelta(days=1):
+            return "morgen" if self._de else "tomorrow"
+        names = (
+            ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+            if self._de
+            else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        )
+        return (
+            f"{names[day.weekday()]} {day.day}.{day.month}."
+            if self._de
+            else f"{names[day.weekday()]} {day.month}/{day.day}"
+        )
+
+    def _pickup_lines(self, p: dict[str, Any]) -> list[str]:
+        place = p.get("place") or {}
+        de = self._de
+        return [
+            x
+            for x in (
+                ", ".join(str(v) for v in (place.get("name"), place.get("address")) if v),
+                (f"Abholcode: {place['code']}" if de else f"Pick-up code: {place['code']}")
+                if place.get("code")
+                else "",
+                (
+                    f"Abholen bis {self._weekday(str(place['until']))}"
+                    if de
+                    else f"Pick up by {self._weekday(str(place['until']))}"
+                )
+                if place.get("until")
+                else "",
+            )
+            if x
+        ]
+
+    def _morning_due(self) -> bool:
+        """The morning message of today is still to come (then a parcel out for delivery waits for it)."""
+        clock = str(self.opts.get(CONF_PARCEL_MORNING, DEFAULT_PARCEL_MORNING) or "")
+        return bool(clock) and self.morning_sent != dt_util.now().date().isoformat()
+
+    def _tell(self, p: dict[str, Any], status: str, before: str | None, reminder: str | None) -> None:
+        """One message per news that needs the user: arrived (and where), to pick up (with code and last day), a
+        problem, overdue, the last day to pick up; "comes today" only when the morning message did not name it."""
+        if not self._phone() or p.get("kind") == "return":
+            return
+        de = self._de
+        label = self._label(p)
+        told = list(p.get("told") or [])
+        arrived = ("parcel", "Abgeholt" if de else "Picked up")
+        came = ("parcel", "Ist angekommen" if de else "It came")
+        tag = f"frieda_parcel_{p['id']}"
+        if reminder == "pickup_due":
+            self._send_soon(
+                "Letzter Abholtag" if de else "Last day to pick up",
+                "\n".join([label, *self._pickup_lines(p)]),
+                tag=tag,
+                actions=[(f"{arrived[0]}_{p['id']}", arrived[1])],
+            )
+        elif reminder == "late":
+            self._send_soon(
+                "Paket überfällig" if de else "Parcel overdue",
+                f"{label}\n"
+                + ("Es sollte schon da sein. Ist es angekommen?" if de else "It should be here by now. Did it come?"),
+                tag=tag,
+                actions=[(f"{came[0]}_{p['id']}", came[1])],
+            )
+        elif reminder:
+            return
+        elif status == "delivered":
+            where = {
+                "mailbox": ("Liegt im Briefkasten" if de else "In the mailbox"),
+                "neighbor": ("Liegt beim Nachbarn" if de else "With a neighbour"),
+                "doorstep": ("Liegt am Ablageort" if de else "Left at the agreed spot"),
+            }.get(str((p.get("place") or {}).get("kind")), "Zugestellt" if de else "Delivered")
+            self._send_soon("Paket angekommen" if de else "Parcel arrived", f"{label}\n{where}", tag=tag)
+        elif status == "pickup":
+            self._send_soon(
+                "Paket zum Abholen" if de else "Parcel to pick up",
+                "\n".join([label, *self._pickup_lines(p)]),
+                tag=tag,
+                actions=[(f"{arrived[0]}_{p['id']}", arrived[1])],
+            )
+        elif status == "problem":
+            self._send_soon(
+                "Problem mit einem Paket" if de else "A parcel has a problem",
+                f"{label}\n" + ("Die Zustellung hat nicht geklappt." if de else "The delivery did not work out."),
+                tag=tag,
+            )
+        elif status == "out_for_delivery" and before != status:
+            today = f"today:{dt_util.now().date().isoformat()}"
+            if today in told or self._morning_due():
+                return  # named in the morning message (or it will be)
+            p["told"] = [*told, today][-6:]
+            window = f" ({p['window']})" if p.get("window") else ""
+            self._send_soon("Kommt heute" if de else "Coming today", f"{label}{window}", tag=tag)
+
+    def _morning(self) -> bool:
+        """Once in the morning: the parcels that come today and those waiting to be picked up, in one message."""
+        clock = str(self.opts.get(CONF_PARCEL_MORNING, DEFAULT_PARCEL_MORNING) or "")
+        match = re.fullmatch(r"(\d{1,2}):(\d{2})(?::\d{2})?", clock)
+        now = dt_util.now()
+        today = now.date().isoformat()
+        if match is None or self.morning_sent == today:
+            return False
+        start = now.replace(hour=int(match[1]) % 24, minute=int(match[2]) % 60, second=0, microsecond=0)
+        if not start <= now < start + timedelta(hours=MORNING_HOURS):
+            return False
+        self.morning_sent = today
+        if not self._phone():
+            return True
+        de = self._de
+        coming = [
+            p
+            for p in self.packages
+            if p.get("kind") != "return"
+            and (
+                p.get("status") == "out_for_delivery"
+                or (p.get("eta") == today and p.get("status") in ("in_transit", "ordered"))
+            )
+        ]
+        waiting = [p for p in self.packages if p.get("status") == "pickup" and p.get("kind") != "return"]
+        if not coming and not waiting:
+            return True
+        lines: list[str] = []
+        for p in coming:
+            lines.append(f"• {self._label(p)}" + (f" ({p['window']})" if p.get("window") else ""))
+            p["told"] = [*(p.get("told") or []), f"today:{today}"][-6:]
+        for p in waiting:
+            place = p.get("place") or {}
+            more = ", ".join(
+                x
+                for x in (
+                    str(place.get("name") or ""),
+                    (f"bis {self._weekday(str(place['until']))}" if de else f"by {self._weekday(str(place['until']))}")
+                    if place.get("until")
+                    else "",
+                )
+                if x
+            )
+            lines.append(f"• {'Abholen' if de else 'Pick up'}: {self._label(p)}" + (f" ({more})" if more else ""))
+        if de:
+            title = "Heute kommt 1 Paket" if len(coming) == 1 else f"Heute kommen {len(coming)} Pakete"
+            if not coming:
+                title = "1 Paket zum Abholen" if len(waiting) == 1 else f"{len(waiting)} Pakete zum Abholen"
+        else:
+            title = "1 parcel comes today" if len(coming) == 1 else f"{len(coming)} parcels come today"
+            if not coming:
+                title = "1 parcel to pick up" if len(waiting) == 1 else f"{len(waiting)} parcels to pick up"
+        self._send_soon(title, "\n".join(lines), tag="frieda_parcels_morning")
+        return True
+
+    async def async_parcels_home(self) -> None:
+        """The user came home: what waits at the neighbour's or at a pick-up place (once per parcel)."""
+        await self.async_load()
+        if not self._phone():
+            return
+        de = self._de
+        lines: list[str] = []
+        async with self._lock:
+            self._prune_parcels()
+            for p in self.packages:
+                kind = (p.get("place") or {}).get("kind")
+                if p.get("status") == "delivered" and kind == "neighbor":
+                    what = "beim Nachbarn" if de else "at a neighbour's"
+                elif p.get("status") == "pickup":
+                    where = (p.get("place") or {}).get("name")
+                    what = (
+                        (f"zum Abholen{f' ({where})' if where else ''}")
+                        if de
+                        else f"to pick up{f' ({where})' if where else ''}"
+                    )
+                else:
+                    continue
+                tag = f"home:{p.get('status')}"
+                if tag in (p.get("told") or []):
+                    continue
+                p["told"] = [*(p.get("told") or []), tag][-6:]
+                lines.append(f"• {self._label(p)}: {what}")
+            if not lines:
+                return
+            await self._save()
+        self._send_soon("Wartet auf dich" if de else "Waiting for you", "\n".join(lines), tag="frieda_parcels_home")
+
+    # ------------------------------------------------------ parcels added by hand
+    async def async_parcel_add(self, number: str, *, carrier: str | None = None, name: str = "") -> dict[str, Any]:
+        """A tracking number the user typed (a parcel without a mail: from a person, a marketplace). Its mails join
+        it by the number if they come; DHL's live status follows it with a key."""
+        await self.async_load()
+        clean = shipping.clean_number(number)
+        if clean is None:
+            raise ValueError("Das ist keine Sendungsnummer" if self._de else "That is not a tracking number")
+        if carrier and carrier not in shipping.CARRIERS:
+            raise ValueError(f"Unknown carrier: {carrier}")
+        carrier = carrier or next(iter(shipping.carriers_for_number(clean)), None)
+        keys = _number_keys([clean])
+        if any(set(keys) & set(p.get("keys") or []) for p in self.packages):
+            raise ValueError(
+                "Dieses Paket steht schon in der Liste" if self._de else "This parcel is on the list already"
+            )
+        before = self._snapshot()
+        now = dt_util.now().isoformat(timespec="seconds")
+        parcel = {
+            "id": _id(*keys),
+            "kind": "parcel",
+            "keys": keys,
+            "carrier": carrier,
+            "number": clean,
+            "shop": None,
+            "shop_set": re.sub(r"\s+", " ", name).strip()[:60] or None,
+            "order": None,
+            "domain": "",
+            "status": "in_transit",
+            "eta": None,
+            "window": None,
+            "subject": "",
+            "updated": now,
+            "mails": [],
+            "manual": now,
+        }
+        async with self._lock:
+            self.packages.append(parcel)
+            self._live_at = 0.0  # DHL is asked at the next look
+            self._remember(before)
+            await self._save()
+        return parcel
+
+    async def async_live_offer_off(self) -> None:
+        await self.async_load()
+        self.live_offer_off = True
+        await self._save()
 
     def _learn(self, parcel: dict[str, Any], delivered: str) -> None:
         """How many days a parcel took from its first shipping mail to its delivery, per carrier and per shop."""
@@ -1695,6 +1983,7 @@ class Insights:
             "shop_set": bool(p.get("shop_set")),
             "place": p.get("place"),  # pick-up: {kind, name, address, code, until}; delivered: {kind}
             "late": _late_days(p, dt_util.now().date()),
+            "manual": bool(p.get("manual")),  # added by hand (a tracking number without a mail)
             "live": {k: (p.get("live") or {}).get(k) for k in ("text", "at")}
             if (p.get("live") or {}).get("text")
             else None,  # days after the expected day, still on its way
@@ -1737,7 +2026,23 @@ class Insights:
             )
             for p in self.packages
         ]
+        self._order_parts(listed)
         return sorted(listed, key=lambda p: (PACKAGE_ORDER.get(p["status"] or "", 9), p["eta"] or "9999", p["updated"]))
+
+    @staticmethod
+    def _order_parts(listed: list[dict[str, Any]]) -> None:
+        """Several parcels of one order: "part 2 of 3", and how many of them came."""
+        groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for v in listed:
+            if v.get("order") and v.get("kind") != "return":
+                groups.setdefault((shipping.shop_key(v.get("shop")), str(v["order"])), []).append(v)
+        for group in groups.values():
+            if len(group) < 2:
+                continue
+            group.sort(key=lambda v: min((str(x.get("date") or "") for x in v.get("sources") or []), default=""))
+            done = sum(1 for v in group if v.get("status") in DONE)
+            for n, v in enumerate(group, 1):
+                v["part"] = {"n": n, "of": len(group), "done": done}
 
     # --------------------------------------------------------------- the week
     def _numbers(self, start: float, end: float) -> dict[str, Any]:
@@ -1904,6 +2209,15 @@ class Insights:
             "parcel_ignored": list(self.parcel_ignored),
             "parcel_silent": list(self.parcel_silent),
             "parcel_live": "on" if self.opts.get(CONF_DHL_API_KEY) else None,
+            # offer DHL's live status where it helps: open DHL parcels, no key yet, and not declined
+            "parcel_live_offer": not self.opts.get(CONF_DHL_API_KEY)
+            and not self.live_offer_off
+            and any(p.get("carrier") == "dhl" and p.get("status") not in DONE for p in self.packages),
+            "parcel_phone": self._phone(),
+            # to add a parcel by hand: the carriers whose numbers Frieda knows
+            "parcel_carriers": [
+                {"id": cid, "name": name} for cid, (name, _d, numbers, _u) in shipping.CARRIERS.items() if numbers
+            ],
             "parcel_live_error": self.live_error,
             "vip": {
                 "groups": list(self.opts.get(CONF_VIP_GROUPS) or []),

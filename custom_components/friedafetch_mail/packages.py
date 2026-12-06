@@ -603,6 +603,28 @@ def parse(summary: dict[str, Any], text: str, sent: datetime) -> dict[str, Any] 
     }
 
 
+NUMBER_SHAPE = re.compile(r"[A-Z0-9][A-Z0-9.]{5,38}[A-Z0-9]")
+
+
+def clean_number(number: str) -> str | None:
+    """A tracking number as typed or pasted (spaces, dashes, lower case); None: not one."""
+    n = re.sub(r"[\s-]+", "", str(number or "")).upper()
+    # every carrier's number has at least six digits: "HALLOWELT" is no parcel
+    return n if NUMBER_SHAPE.fullmatch(n) and sum(c.isdigit() for c in n) >= 6 else None
+
+
+def carriers_for_number(number: str) -> list[str]:
+    """The carriers a tracking number may belong to: unmistakable shapes (JJD…, 1Z…, H…) first, then digits only."""
+    strong: list[str] = []
+    weak: list[str] = []
+    for cid, (_name, _domains, patterns, _url) in CARRIERS.items():
+        for pattern in patterns:
+            if re.fullmatch(pattern.replace(r"\b", ""), number):
+                (weak if re.fullmatch(r"\\d\{[\d,]+\}", pattern.replace(r"\b", "")) else strong).append(cid)
+                break
+    return list(dict.fromkeys([*strong, *weak]))
+
+
 def tracking_url(carrier: str | None, number: str | None) -> str | None:
     if not carrier or not number or carrier not in CARRIERS or not CARRIERS[carrier][3]:
         return None

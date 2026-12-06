@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.util import dt as dt_util
 
 from custom_components.friedafetch_mail.ai import AiSortError, ai_settings, is_excluded, parse_exclude
 
@@ -832,6 +833,44 @@ async def test_important_mail_notification_has_buttons_that_act(hass: HomeAssist
         hass.bus.async_fire("mobile_app_notification_action", {"action": buttons[0]["action"]})
         await hass.async_block_till_done()
     flags.assert_awaited_once_with("INBOX", [2], seen=True)
+
+
+async def test_parcel_notifications_open_the_list_and_a_tap_says_it_came(hass: HomeAssistant) -> None:
+    sent: list[dict[str, Any]] = []
+
+    async def mobile(call: Any) -> None:
+        sent.append(dict(call.data))
+
+    hass.services.async_register("notify", "mobile_app_annas_phone", mobile)
+    hass.states.async_set("person.anna", "not_home")
+    entry = await _setup(hass, digest_notify="mobile_app_annas_phone", parcel_person="person.anna", parcel_morning="")
+    insights = entry.runtime_data.insights
+    parcel = await insights.async_parcel_add("JJD000390007810227171", name="Beispielshop")
+    insights._merge_parcel(  # noqa: SLF001
+        {
+            "message_id": "<p1>",
+            "numbers": ["JJD000390007810227171"],
+            "carrier": "dhl",
+            "status": "pickup",
+            "subject": "Ihre Sendung liegt in der Filiale",
+            "date": dt_util.now().isoformat(),
+            "domain": "dhl.de",
+            "place": {"kind": "pickup", "name": "Filiale 617", "code": "4711"},
+        },
+        fire=True,
+    )
+    await hass.async_block_till_done()
+    data = sent[-1]["data"]
+    assert data["url"] == data["clickAction"] == "/frieda-postfach?view=parcels"
+    assert data["tag"] == f"frieda_parcel_{parcel['id']}"
+
+    hass.states.async_set("person.anna", "home")  # coming home: what waits at the pick-up place
+    await hass.async_block_till_done()
+    assert sent[-1]["title"] in ("Waiting for you", "Wartet auf dich") and "Filiale 617" in sent[-1]["message"]
+
+    hass.bus.async_fire("mobile_app_notification_action", {"action": data["actions"][0]["action"]})
+    await hass.async_block_till_done()
+    assert insights.packages[0]["status"] == "delivered" and insights.packages[0]["arrived"] == "you"
 
 
 async def test_a_rated_mail_is_in_the_activity_at_once(hass: HomeAssistant) -> None:

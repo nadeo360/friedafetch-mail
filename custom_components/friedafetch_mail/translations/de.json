@@ -96,10 +96,16 @@
         "description": "Frieda Postfach liest Pakete aus Versandmails. Der Kalender „Pakete“ zeigt, wann sie erwartet werden und bis wann eins abgeholt sein muss.\n\nOptional: Mit einem eigenen, kostenlosen Schlüssel von developer.dhl.com („Shipment Tracking – Unified“) fragt Frieda den Status offener DHL-Pakete etwa alle 30 Minuten direkt bei DHL ab. Dabei geht nur die Sendungsnummer an DHL. Leer = nur die Mails.",
         "data": {
           "parcel_calendar": "Kalender „Pakete“",
+          "parcel_notify": "Hinweise aufs Handy",
+          "parcel_morning": "Morgens: was heute kommt",
+          "parcel_person": "Beim Heimkommen erinnern",
           "dhl_api_key": "DHL-API-Schlüssel"
         },
         "data_description": {
           "parcel_calendar": "Erwartete Pakete (mit Zeitfenster) und Abholfristen.",
+          "parcel_notify": "Angekommen (und wo), zum Abholen mit Code, Probleme, überfällig. Über den Benachrichtigungsdienst unter „Automatik“.",
+          "parcel_morning": "Eine Nachricht mit allen Paketen des Tages und denen zum Abholen. Leer = aus.",
+          "parcel_person": "Kommt diese Person nach Hause, nennt Frieda einmal, was beim Nachbarn liegt oder abgeholt werden muss.",
           "dhl_api_key": "Dein eigener Schlüssel; Frieda trägt ihn nie selbst ein."
         }
       }

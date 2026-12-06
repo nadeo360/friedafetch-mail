@@ -1,5 +1,6 @@
-"""Parcels in the panel: the pick-up place with its code, an overdue parcel (and a draft to the shop), a return
-waiting for its money, a carrier's parcel with a guessed shop, DHL's own words."""
+"""Parcels in the panel: grouped by when they come, one calm line each; the pick-up code for the counter, an overdue
+parcel (and a draft to the shop), a return waiting for its money, a carrier's parcel with a guessed shop, DHL's own
+words in the details, parcels of one order, a parcel added by hand, DHL's live status offered where it helps."""
 
 from __future__ import annotations
 
@@ -10,21 +11,78 @@ def _foryou(panel) -> None:
     panel.js("el._setTab('foryou'); await wait(600);")
 
 
-def _row(panel, shop: str) -> str:
+def _row(panel, pid: str) -> str | None:
+    """A parcel's line, with what it asks below it (the details closed)."""
     return panel.js(
-        "const rows = [...root.querySelectorAll('[data-widget=\"fy-parcels\"] .fy-row')];"
-        f"return rows.find((r) => r.querySelector('strong').textContent === {shop!r})?.innerText.replace(/\\s+/g, ' ').trim() || null;"
+        f"return root.querySelector('.fy-row[data-parcel=\"{pid}\"]')?.innerText.replace(/\\s+/g, ' ').trim() || null;"
     )
 
 
-def test_pick_up_place_code_and_deadline(open_panel) -> None:
+def _details(panel, pid: str) -> str:
+    panel.js(f"root.querySelector('.fy-row[data-parcel=\"{pid}\"] .fy-open').click(); await wait(300);")
+    return panel.js("return root.querySelector('.fy-where').innerText.replace(/\\s+/g, ' ').trim();")
+
+
+def test_groups_by_when_they_come(open_panel) -> None:
     panel = open_panel("postfach", "tab=foryou")
     _foryou(panel)
-    row = _row(panel, "BEISPIEL ZIGARREN")
-    assert "liegt zur Abholung bereit · abholen bis" in row
-    assert "Filiale 617" in row and "Postfiliale 617, Beispielstr. 1, 12345 Musterstadt" in row
-    assert panel.text('.fy-place [data-action="fy-copy"]') == "Code 1745670098020000"
-    assert _row(panel, "Gartenmarkt").startswith("Gartenmarkt zugestellt am Ablageort")
+    groups = panel.js(
+        "return [...root.querySelectorAll('[data-widget=\"fy-parcels\"] h3.fy-group')].map((h) => {"
+        " const ids = [...h.nextElementSibling.querySelectorAll('.fy-row')].map((r) => r.dataset.parcel);"
+        " return [h.firstElementChild.textContent, ids]; });"
+    )
+    assert groups == [
+        ["Heute", ["k9", "k1"]],  # overdue is still expected today
+        ["Abholen", ["k8"]],
+        ["Diese Woche", ["k4", "k11", "k2", "k5"]],
+        ["Noch ohne Termin", ["k13", "k6"]],
+        ["Rücksendungen", ["k10"]],
+        ["Angekommen", ["k12", "k3", "k7"]],  # the newest first
+    ]
+    assert panel.count(".pweek") == 0 and panel.count('[data-widget="fy-parcels"] .pstep') == 0  # steps: details
+
+
+def test_one_line_names_what_is_in_it_and_when(open_panel) -> None:
+    panel = open_panel("postfach", "tab=foryou")
+    _foryou(panel)
+    assert (
+        _row(panel, "k1")
+        == "2 × Sofa-Kissen Leinen, Salbeigrün +1 weitere 10:00–14:00 · Shop Versand · Paket 2 von 2 (1 schon da)"
+    )
+    assert _row(panel, "k12") == "Shop Versand liegt im Briefkasten · Paket 1 von 2 (1 schon da)"
+    assert _row(panel, "k3") == "Gartenmarkt liegt am Ablageort"
+    assert _row(panel, "k13") == "Von Oma unterwegs"
+    assert _row(panel, "k9").startswith("Stehleuchte Messing, 160 cm erwartet ")  # how late: the box below
+    assert panel.text('[data-widget="fy-parcels"] .chead .badge') == "8"
+
+
+def test_pick_up_code_for_the_counter(open_panel) -> None:
+    panel = open_panel("postfach", "tab=foryou")
+    _foryou(panel)
+    assert _row(panel, "k8").startswith("BEISPIEL ZIGARREN abholen bis ")
+    assert panel.count(".fy-code") == 0
+    panel.click('[data-action="fy-parcel-code"]', 300)
+    assert panel.text(".fy-place.big .fy-code") == "1745670098020000"
+    place = panel.js("return root.querySelector('.fy-place.big').innerText.replace(/\\s+/g, ' ');")
+    assert "Filiale 617" in place and "Postfiliale 617, Beispielstr. 1, 12345 Musterstadt" in place
+    assert (
+        panel.js("return root.querySelector('[data-action=\"fy-parcel-code\"]').getAttribute('aria-expanded');")
+        == "true"
+    )
+
+
+def test_details_hold_the_steps_number_and_dhls_words(open_panel) -> None:
+    panel = open_panel("postfach", "tab=foryou")
+    _foryou(panel)
+    assert "ca." in _row(panel, "k11")
+    details = _details(panel, "k11")
+    assert "DHL meldet: Die Sendung wurde im Start-Paketzentrum bearbeitet." in details
+    assert "00340434161094000077" in details and "Verfolgen" in details
+    assert (
+        panel.js("return root.querySelector('.fy-where .pstep').getAttribute('aria-label');")
+        == "Fortschritt: Unterwegs"
+    )
+    assert "von Hand hinzugefügt" in _details(panel, "k13")
 
 
 def test_an_overdue_parcel_asks_the_shop_with_a_draft(open_panel) -> None:
@@ -46,27 +104,20 @@ def test_an_overdue_parcel_asks_the_shop_with_a_draft(open_panel) -> None:
 def test_a_return_waits_for_the_money(open_panel) -> None:
     panel = open_panel("postfach", "tab=foryou")
     _foryou(panel)
-    row = _row(panel, "Modehaus")
+    row = _row(panel, "k10")
     assert "Rücksendung beim Shop" in row and "Seit 15 Tagen beim Shop – ist das Geld da?" in row
+    _details(panel, "k10")
     assert (
-        panel.js(
-            "return [...root.querySelectorAll('[data-widget=\"fy-parcels\"] .fy-row')].find((r) => r.innerText.includes('Modehaus')).querySelector('.pstep').getAttribute('aria-label');"
-        )
+        panel.js("return root.querySelector('.fy-where .pstep').getAttribute('aria-label');")
         == "Fortschritt: Beim Shop"
     )
-    panel.js(
-        "[...root.querySelectorAll('[data-widget=\"fy-parcels\"] .fy-row')].find((r) => r.innerText.includes('Modehaus'))"
-        ".querySelector('[data-action=\"fy-parcel-arrived\"]').click(); await wait(500);"
-    )
+    panel.click('.fy-row[data-parcel="k10"] [data-action="fy-parcel-arrived"]', 500)
     assert panel.js("return el._s.insights.parcels.find((p) => p.id === 'k10').status;") == "refunded"
 
 
-def test_a_guessed_shop_an_estimate_and_dhls_words(open_panel) -> None:
+def test_a_guessed_shop_joins_its_order(open_panel) -> None:
     panel = open_panel("postfach", "tab=foryou")
     _foryou(panel)
-    row = _row(panel, "DHL")
-    assert "unterwegs · ca." in row and "geschätzt aus früheren Lieferungen" in row
-    assert "DHL meldet: Die Sendung wurde im Start-Paketzentrum bearbeitet." in row
     assert panel.text(".fy-quiet.guess > span") == "Gehört wohl zur Bestellung bei Amazon.de"
     panel.click('.fy-quiet.guess [data-action="fy-parcel-join"]', 500)
     assert not panel.js("return el._s.insights.parcels.some((p) => p.id === 'k11');")
@@ -81,3 +132,65 @@ def test_naming_the_shop(open_panel) -> None:
         'root.querySelector(\'[data-action="fy-parcel-shop"][data-id="k11"]\').click(); await wait(500);'
     )
     assert panel.js("return el._s.insights.parcels.find((p) => p.id === 'k11').shop;") == "Teehaus"
+
+
+def test_adding_a_parcel_by_hand_and_taking_it_back(open_panel) -> None:
+    panel = open_panel("postfach", "tab=foryou")
+    _foryou(panel)
+    panel.click('[data-action="fy-parcel-add-open"]', 300)
+    assert panel.js("return root.activeElement?.id;") == "fy-add-number"
+    panel.js(
+        "root.getElementById('fy-add-number').value = 'hallo';"
+        "root.querySelector('[data-action=\"fy-parcel-add\"]').click(); await wait(400);"
+    )
+    assert panel.count(".fy-add") == 1  # refused: the form stays, nothing added
+    panel.js(
+        "root.getElementById('fy-add-number').value = 'jjd 0003 9000 7810 2271 71';"
+        "root.getElementById('fy-add-name').value = 'Kleinanzeige';"
+        "root.querySelector('[data-action=\"fy-parcel-add\"]').click(); await wait(500);"
+    )
+    assert panel.count(".fy-add") == 0
+    added = panel.js("return el._s.insights.parcels.find((p) => p.manual && p.shop === 'Kleinanzeige');")
+    assert added["number"] == "JJD000390007810227171" and added["carrier"] == "DHL"
+    assert "Paket hinzugefügt" in panel.js("return root.querySelector('.undobar')?.textContent || '';")
+
+
+def test_dhl_live_status_is_offered_and_can_be_declined(open_panel) -> None:
+    panel = open_panel("postfach", "tab=foryou")
+    _foryou(panel)
+    assert panel.count("#fy-dhl-key") == 0  # short at first
+    panel.click('[data-action="fy-live-setup"]', 300)
+    assert panel.js("return root.getElementById('fy-dhl-key').type;") == "password"
+    panel.js(
+        "root.getElementById('fy-dhl-key').value = 'example-key-123';"
+        "root.querySelector('[data-action=\"fy-live-key\"]').click(); await wait(400);"
+    )
+    assert panel.count(".fy-offer") == 0 and panel.js("return el._s.insights.parcel_live;") == "on"
+
+
+def test_declining_the_offer(open_panel) -> None:
+    panel = open_panel("postfach", "tab=foryou")
+    _foryou(panel)
+    panel.click('[data-action="fy-live-off"]', 400)
+    assert panel.count(".fy-offer") == 0
+
+
+def test_a_notification_opens_the_parcels(open_panel) -> None:
+    panel = open_panel("postfach", "view=parcels")
+    panel.page.wait_for_timeout(600)
+    assert panel.js("return el._s.tab;") == "foryou"
+    assert "view=" not in panel.page.url
+
+
+def test_the_tile_says_it_in_one_line(open_panel) -> None:
+    panel = open_panel("postfach", "card=1")
+    line = panel.page.evaluate(
+        "() => document.querySelector('friedafetch-mail-parcels-card').shadowRoot.querySelector('.tile-b').innerText.replace(/\\s+/g, ' ').trim()"
+    )
+    assert line.startswith("Pakete 1 heute · 1 überfällig · 1 abholen (bis ")
+    assert line.endswith(" · 5 unterwegs")  # on its way: not ordered, not a return
+    panel.page.evaluate(
+        "() => document.querySelector('friedafetch-mail-parcels-card').shadowRoot.querySelector('.tile-b').click()"
+    )
+    assert panel.page.evaluate("() => location.search").startswith("?view=parcels")
+    assert not panel.problems

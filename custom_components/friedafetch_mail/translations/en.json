@@ -96,10 +96,16 @@
         "description": "Frieda Postfach reads parcels from shipping mails. The calendar \"Parcels\" shows when they are expected and the last day to pick one up.\n\nOptional: with your own free key from developer.dhl.com (\"Shipment Tracking – Unified\"), Frieda asks DHL for the status of open DHL parcels about every 30 minutes. Only the tracking number goes to DHL. Empty = the mails only.",
         "data": {
           "parcel_calendar": "Calendar \"Parcels\"",
+          "parcel_notify": "News on the phone",
+          "parcel_morning": "In the morning: what comes today",
+          "parcel_person": "Remind when coming home",
           "dhl_api_key": "DHL API key"
         },
         "data_description": {
           "parcel_calendar": "Expected parcels (with the time window) and pick-up deadlines.",
+          "parcel_notify": "Arrived (and where), to pick up with the code, problems, overdue. With the notify service under \"Automation\".",
+          "parcel_morning": "One message with the day's parcels and those to pick up. Empty = off.",
+          "parcel_person": "When this person comes home, Frieda names once what is at a neighbour's or waits to be picked up.",
           "dhl_api_key": "Your own key; Frieda never enters one itself."
         }
       }

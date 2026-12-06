@@ -80,6 +80,11 @@ CONF_WEEKLY_DAY = "weekly_day"  # weekly review on this day (mon … sun, empty 
 CONF_DHL_API_KEY = "dhl_api_key"  # the user's own key for DHL's tracking API (empty = only the mails)
 CONF_PARCEL_CALENDAR = "parcel_calendar"  # the calendar "Parcels" (expected days, last day to pick up)
 DEFAULT_PARCEL_CALENDAR = True
+CONF_PARCEL_NOTIFY = "parcel_notify"  # parcel news on the phone (with the notify service of the digest)
+DEFAULT_PARCEL_NOTIFY = True
+CONF_PARCEL_MORNING = "parcel_morning"  # one message in the morning: what comes today, what waits to be picked up
+DEFAULT_PARCEL_MORNING = "07:30"  # "" = off
+CONF_PARCEL_PERSON = "parcel_person"  # coming home: a parcel at the neighbour's or to pick up
 VIP_ALL_CONTACTS = "*"
 DEFAULT_VIP_NOTIFY = True
 DEFAULT_AI_EVENTS = True

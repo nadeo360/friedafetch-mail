@@ -291,4 +291,4 @@ def test_hostile_mail_content_is_only_text(open_panel) -> None:
     panel.js("el._setTab('foryou'); await wait(600);")
     panel.click('[data-action="fy-parcel-open"]', 400)  # "Where from?" with its sources
     assert panel.js(probe) == {"ran": False, "nodes": 0}
-    assert "<svg" in panel.text('[data-widget="fy-parcels"]')
+    assert "<img src=x" in panel.text('[data-widget="fy-parcels"]')  # a shop's name, as text

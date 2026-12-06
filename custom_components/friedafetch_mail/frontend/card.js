@@ -7,6 +7,8 @@ Configuration (all optional):
   parcels: true      # the parcels on their way
   important: true    # important mail of today
   title: Mail        # instead of "Frieda Postfach"
+  compact: true      # one line: "2 today · 1 to pick up (by Tue)"; a tap opens the list in the panel
+The tile `custom:friedafetch-mail-parcels-card` is the compact one.
 A tap on a mail opens it in the Frieda Postfach panel; a parcel's link opens the carrier's or the shop's page (built by
 Frieda from their own addresses, never taken from a mail).
 */
@@ -27,6 +29,12 @@ const TEXTS = {
     status: { ordered: "bestellt", in_transit: "unterwegs", out_for_delivery: "kommt heute", pickup: "abholbereit", delivered: "zugestellt", problem: "Problem", return_started: "Rücksendung", return_received: "Rücksendung beim Shop", refunded: "erstattet" },
     today: "heute",
     tomorrow: "morgen",
+    sumToday: "{0} heute",
+    sumPickup: "{0} abholen",
+    sumPickupBy: "{0} abholen (bis {1})",
+    sumOnWay: "{0} unterwegs",
+    sumLate: "{0} überfällig",
+    openList: "Pakete im Postfach öffnen",
     track: "Verfolgen",
     order: "Bestellung",
     open: "Im Postfach öffnen",
@@ -48,6 +56,12 @@ const TEXTS = {
     status: { ordered: "ordered", in_transit: "on its way", out_for_delivery: "arrives today", pickup: "ready for pick-up", delivered: "delivered", problem: "problem", return_started: "return", return_received: "return at the shop", refunded: "refunded" },
     today: "today",
     tomorrow: "tomorrow",
+    sumToday: "{0} today",
+    sumPickup: "{0} to pick up",
+    sumPickupBy: "{0} to pick up (by {1})",
+    sumOnWay: "{0} on the way",
+    sumLate: "{0} overdue",
+    openList: "Open the parcels in Postfach",
     track: "Track",
     order: "Order",
     open: "Open in Postfach",
@@ -115,11 +129,38 @@ class FriedaMailCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 4;
+    return this._config?.compact ? 1 : 4;
   }
 
   getGridOptions() {
-    return { columns: 6, min_columns: 4, min_rows: 3 };
+    return this._config?.compact ? { columns: 6, rows: 1, min_columns: 3, min_rows: 1 } : { columns: 6, min_columns: 4, min_rows: 3 };
+  }
+
+  // "2 today · 1 to pick up (by Tue) · 3 on the way": what matters at a glance
+  _summary(list) {
+    const t = this._t;
+    const today = new Date();
+    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const late = list.filter((p) => p.late > 0).length;
+    const coming = list.filter((p) => !(p.late > 0) && (p.status === "out_for_delivery" || p.status === "problem" || (p.eta === iso && p.status !== "pickup"))).length;
+    const pickup = list.filter((p) => p.status === "pickup");
+    const by = pickup.map((p) => p.place && p.place.until).filter(Boolean).sort()[0];
+    const weekday = by ? new Date(`${by}T12:00:00`).toLocaleDateString(this._hass?.locale?.language || undefined, { weekday: "short" }) : "";
+    const rest = list.filter((p) => p.status === "in_transit" && p.kind !== "return" && !(p.late > 0) && p.eta !== iso).length;
+    const parts = [
+      coming ? fmt(t.sumToday, coming) : "",
+      late ? fmt(t.sumLate, late) : "",
+      pickup.length ? (by ? fmt(t.sumPickupBy, pickup.length, weekday) : fmt(t.sumPickup, pickup.length)) : "",
+      rest > 0 ? fmt(t.sumOnWay, rest) : "",
+    ].filter(Boolean);
+    return { text: parts.length ? parts.join(" · ") : t.noParcels, hot: coming + late + pickup.length > 0 };
+  }
+
+  _openParcels() {
+    const q = new URLSearchParams({ view: "parcels" });
+    if (this._ids.entry) q.set("account", this._ids.entry);
+    window.history.pushState(null, "", `/frieda-postfach?${q}`);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
   get _t() {
@@ -164,10 +205,18 @@ class FriedaMailCard extends HTMLElement {
       : problemSt
         ? `<span class="chip ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>${esc(t.ok)}</span>`
         : "";
+    const open = (st) => [...(st.attributes.parcels || [])].filter((p) => p.status !== "delivered" && p.status !== "refunded");
+    if (this._config.compact) {
+      const sum = parcelsSt ? this._summary(open(parcelsSt)) : { text: t.missing, hot: false };
+      this.shadowRoot.innerHTML = `${STYLE}<ha-card class="tile"><button class="tile-b ${sum.hot ? "hot" : ""}" aria-label="${esc(`${t.openList}: ${sum.text}`)}">
+        <ha-icon icon="mdi:truck-delivery-outline"></ha-icon><span class="tx"><strong>${esc(this._config.title || t.parcels)}</strong><small>${esc(sum.text)}</small></span><ha-icon class="go" icon="mdi:chevron-right"></ha-icon></button></ha-card>`;
+      this.shadowRoot.querySelector(".tile-b").addEventListener("click", () => this._openParcels());
+      return;
+    }
     const sections = [];
     if (this._config.parcels && parcelsSt) {
       const order = { out_for_delivery: 0, pickup: 1, problem: 2, in_transit: 3, ordered: 4, delivered: 5 };
-      const list = [...(parcelsSt.attributes.parcels || [])].filter((p) => p.status !== "delivered" && p.status !== "refunded").sort((a, b) => (order[a.status] ?? 5) - (order[b.status] ?? 5));
+      const list = open(parcelsSt).sort((a, b) => (order[a.status] ?? 5) - (order[b.status] ?? 5));
       const more = (p) => Math.max(0, (p.items || []).length - 2) + (p.items_more || 0); // beyond the two names shown
       const rows = list.slice(0, SHOWN).map((p) => {
         const until = p.status === "pickup" && p.place && p.place.until ? t.until.replace("{0}", this._day(p.place.until)) : "";
@@ -180,6 +229,7 @@ class FriedaMailCard extends HTMLElement {
           <span class="tx"><strong>${esc(p.shop || p.carrier || "–")}</strong><small>${esc([t.status[p.status] || p.status, late, when].filter(Boolean).join(" · "))}</small>${(p.items || []).length ? `<small class="items">${esc([p.items.slice(0, 2).join(", "), more(p) ? `+${more(p)}` : ""].filter(Boolean).join(" "))}</small>` : ""}</span>${link}</li>`;
       });
       sections.push(`<section><h3>${esc(t.parcels)}${list.length ? `<span class="n">${list.length}</span>` : ""}</h3>
+        ${list.length ? `<button class="sum ${this._summary(list).hot ? "hot" : ""}" data-parcels>${esc(this._summary(list).text)}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : ""}
         ${rows.length ? `<ul>${rows.join("")}</ul>${list.length > SHOWN ? `<p class="more">${esc(fmt(t.more, list.length - SHOWN))}</p>` : ""}` : `<p class="none">${esc(t.noParcels)}</p>`}</section>`);
     }
     if (this._config.important && importantSt) {
@@ -198,6 +248,14 @@ class FriedaMailCard extends HTMLElement {
       ${sections.join("")}${unread}</ha-card>`;
     this.shadowRoot.querySelectorAll("[data-url]").forEach((b) => b.addEventListener("click", () => openWeb(b.dataset.url)));
     this.shadowRoot.querySelectorAll("[data-mid]").forEach((b) => b.addEventListener("click", () => this._open(b.dataset.mid)));
+    this.shadowRoot.querySelector("[data-parcels]")?.addEventListener("click", () => this._openParcels());
+  }
+}
+
+// The tile: one line about the parcels, a tap opens them in the panel
+class FriedaParcelsCard extends FriedaMailCard {
+  setConfig(config) {
+    super.setConfig({ compact: true, ...(config || {}) });
   }
 }
 
@@ -226,6 +284,15 @@ const STYLE = `<style>
   .none, .more { margin: 0; font-size: 13px; color: var(--secondary-text-color); }
   .foot { display: flex; align-items: center; justify-content: flex-end; gap: 2px; justify-self: end; padding: 4px 2px 4px 8px; font-size: 13px; color: var(--primary-color); --mdc-icon-size: 18px; }
   .empty { color: var(--secondary-text-color); font-size: 14px; }
+  .sum { display: flex; align-items: center; gap: 2px; width: 100%; margin: 0 0 4px; padding: 2px 0; font-size: 14px; font-weight: 500; text-align: left; --mdc-icon-size: 18px; }
+  .sum ha-icon { color: var(--secondary-text-color); margin-left: auto; }
+  ha-card.tile { display: block; padding: 0; }
+  .tile-b { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; min-height: 56px; box-sizing: border-box; padding: 8px 12px 8px 14px; --mdc-icon-size: 24px; }
+  .tile-b > ha-icon { color: var(--secondary-text-color); flex: none; }
+  .tile-b.hot > ha-icon:first-child { color: var(--primary-color); }
+  .tile-b .tx small { font-size: 13px; }
+  .tile-b.hot .tx small { color: var(--primary-text-color); }
+  .tile-b .go { --mdc-icon-size: 20px; }
 </style>`;
 
 if (!customElements.get("friedafetch-mail-card")) customElements.define("friedafetch-mail-card", FriedaMailCard);
@@ -235,6 +302,16 @@ if (!window.customCards.some((c) => c.type === "friedafetch-mail-card")) {
     type: "friedafetch-mail-card",
     name: "Frieda Postfach",
     description: "Parcels arriving, important mail of today and whether Frieda Postfach works.",
+    preview: true,
+    documentationURL: "https://github.com/nadeo360/friedafetch-mail#dashboard-card",
+  });
+}
+if (!customElements.get("friedafetch-mail-parcels-card")) customElements.define("friedafetch-mail-parcels-card", FriedaParcelsCard);
+if (!window.customCards.some((c) => c.type === "friedafetch-mail-parcels-card")) {
+  window.customCards.push({
+    type: "friedafetch-mail-parcels-card",
+    name: "Frieda Postfach – Pakete",
+    description: "One line about the parcels: today, to pick up, on the way. A tap opens them in Frieda Postfach.",
     preview: true,
     documentationURL: "https://github.com/nadeo360/friedafetch-mail#dashboard-card",
   });
