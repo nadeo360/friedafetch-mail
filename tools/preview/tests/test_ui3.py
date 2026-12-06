@@ -179,3 +179,22 @@ def test_a_failed_undo_from_done_today_says_so(open_panel) -> None:
     panel.click('[data-action="hist-open"]', 300)
     panel.click('.hilist [data-action="hist-undo"]', 400)
     assert panel.text(".modal.hist .error") == "Das lässt sich nicht mehr rückgängig machen."
+
+
+def test_the_rule_sentence_is_text_even_for_hostile_values(open_panel) -> None:
+    panel = open_panel("postfach")
+    panel.js("el._setTab('rules'); await wait(300); root.querySelector('[data-action=\"new\"]').click(); await wait(300);")
+    panel.js(
+        "const v = root.querySelector('.cond .c-value'); v.value = '<img src=x onerror=alert(1)>'; v.dispatchEvent(new Event('input', { bubbles: true }));"
+        " const m = root.querySelector('#f-move'); if (m) { m.value = '&lt;b&gt;Ordner</span><i>'; m.dispatchEvent(new Event('input', { bubbles: true })); }"
+        " await wait(500);"
+    )
+    got = panel.js(
+        "const s = root.querySelector('#rule-sentence'); return { html: s.children.length, text: s.textContent,"
+        " direct: el._ruleSentence({ conditions: [], actions: { move_to: 'A</span><b>B', flag: true } }) };"
+    )
+    assert got["html"] == 0  # nothing became an element
+    assert "„<img src=x onerror=alert(1)>“" in got["text"]
+    assert "A</span><b>B" in got["direct"]  # taken as it is, not cut at a tag
+    panel.js("el._render(); await wait(100);")  # a full redraw escapes it too
+    assert panel.count("#rule-sentence *") == 0

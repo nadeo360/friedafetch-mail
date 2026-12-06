@@ -2408,19 +2408,25 @@ class FriedaPostfachPanel extends HTMLElement {
     return `${t.fields[c.field] || c.field} ${t.ops[c.op] || c.op} „${c.value}“`;
   }
 
+  // A rule's actions as [icon, text]: the chips and the sentence are both built from these (no HTML taken apart)
+  _actionParts(a) {
+    const t = this.t;
+    const out = [];
+    if (a.move_to) out.push(["folder-move-outline", a.move_to]);
+    if (a.delete) out.push(["delete-outline", t.aDelete]);
+    if (a.mark_seen === true) out.push(["email-open-outline", t.aSeen]);
+    if (a.mark_seen === false) out.push(["email-mark-as-unread", t.aUnseen]);
+    if (a.flag === true) out.push(["flag-outline", t.aFlag]);
+    if (a.flag === false) out.push(["flag-off-outline", t.aUnflag]);
+    if (a.save_attachments) out.push(["paperclip", t.aSave + (a.attachments_folder ? ` → ${a.attachments_folder}` : "")]);
+    return out;
+  }
+
   // Actions as small chips with icons (also used in the expanded row).
   _actionChips(a) {
-    const t = this.t;
-    const chip = (icon, text) => `<span class="chip ic">${ico(icon)}${esc(text)}</span>`;
-    const out = [];
-    if (a.move_to) out.push(chip("folder-move-outline", a.move_to));
-    if (a.delete) out.push(chip("delete-outline", t.aDelete));
-    if (a.mark_seen === true) out.push(chip("email-open-outline", t.aSeen));
-    if (a.mark_seen === false) out.push(chip("email-mark-as-unread", t.aUnseen));
-    if (a.flag === true) out.push(chip("flag-outline", t.aFlag));
-    if (a.flag === false) out.push(chip("flag-off-outline", t.aUnflag));
-    if (a.save_attachments) out.push(chip("paperclip", t.aSave + (a.attachments_folder ? ` → ${a.attachments_folder}` : "")));
-    return out.join("");
+    return this._actionParts(a)
+      .map(([icon, text]) => `<span class="chip ic">${ico(icon)}${esc(text)}</span>`)
+      .join("");
   }
 
   _account() {
@@ -2601,11 +2607,7 @@ class FriedaPostfachPanel extends HTMLElement {
   _ruleSentence(e) {
     const t = this.t;
     const conds = (e.conditions || []).filter((c) => String(c.value || "").trim()).map((c) => this._condText(c));
-    const plain = (x) => x.replace(/<[^>]*>/g, "").replace(/&(amp|lt|gt|quot|#39);/g, (m, k) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[k]).trim();
-    const acts = this._actionChips(e.actions || {})
-      .split("</span>")
-      .map(plain)
-      .filter(Boolean);
+    const acts = this._actionParts(e.actions || {}).map(([, text]) => String(text).trim());
     if (e.actions?.stop === false) acts.push(t.rsStop);
     return fmt(t.rsIf, conds.join(e.match === "any" ? t.rsOr : t.rsAnd) || "…", acts.join(", ") || t.rsNothing);
   }

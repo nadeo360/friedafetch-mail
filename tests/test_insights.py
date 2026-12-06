@@ -409,7 +409,7 @@ async def test_newsletters_per_site_hidden_at_once_and_unsubscribed_apart(hass: 
     assert res["method"] == "done"
     sub = next(s for s in insights.subscriptions if s["site"] == "netflix.com")
     assert sub["unsubscribed"] and sub["after"] == 0
-    assert "netflix.com" in insights.unsubscribed and "info@account.netflix.com" in insights.unsubscribed
+    assert {"netflix.com", "info@account.netflix.com"} <= set(insights.unsubscribed)  # both keys, not parts of a URL
 
 
 # ------------------------------------------------------------------ the week
