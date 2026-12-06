@@ -151,11 +151,15 @@ def risky_regex(pattern: str) -> bool:
     for length in (10, 20, 40, 80, 160, MAX_REGEX_INPUT):
         allowed = max(0.002, REGEX_BUDGET * (length / MAX_REGEX_INPUT) ** 2)
         for text in _probe_texts(tree, length):
-            start = time.perf_counter()
-            compiled.search(text)
-            if time.perf_counter() - start > allowed:
+            if all(_slower(compiled, text, allowed) for _ in range(3)):  # a busy machine pauses once, not three times
                 return True
     return False
+
+
+def _slower(compiled: re.Pattern[str], text: str, allowed: float) -> bool:
+    start = time.perf_counter()
+    compiled.search(text)
+    return time.perf_counter() - start > allowed
 
 
 class RuleError(ValueError):
