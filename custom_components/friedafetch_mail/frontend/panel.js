@@ -3797,17 +3797,35 @@ class FriedaPostfachPanel extends HTMLElement {
       .join("");
     const open = (fy.parcels || []).filter((p) => !["delivered", "ordered", "return_started", "return_received", "refunded"].includes(p.status)).length;
     const live = fy.parcel_live_error && t.fyLiveError[fy.parcel_live_error] ? `<div class="subbar"><span class="muted">${ico("alert-circle-outline")} ${esc(t.fyLiveError[fy.parcel_live_error])}</span></div>` : "";
-    const ignored = (fy.parcel_ignored || []).length
-      ? `<div class="subbar"><span class="muted">${esc(fmt(t.fyIgnored, fy.parcel_ignored.join(", ")))}</span><button class="link" data-action="fy-restore" data-kind="parcel">${esc(t.fyIgnoredUndo)}</button></div>`
-      : "";
-    const silent = (fy.parcel_silent || []).length
-      ? `<div class="subbar"><span class="muted">${esc(fmt(t.fySilent, fy.parcel_silent.join(", ")))}</span><button class="link" data-action="fy-restore" data-kind="silent">${esc(t.fySilentUndo)}</button></div>`
-      : "";
+    const except = this._parcelExceptions(fy);
     const phone = fy.parcel_phone === false && (fy.parcels || []).length ? `<p class="muted fy-foot">${ico("cellphone-message")}<span>${esc(t.fyPhoneOff)}</span></p>` : "";
     return `<div class="card"><div class="chead"><h2>${esc(t.fyParcels)}</h2>${open ? `<span class="badge">${open}</span>` : ""}<span class="grow"></span>
         <button class="pill" data-action="fy-parcel-add-open" aria-expanded="${!!s.fyAdd}">${ico(s.fyAdd ? "close" : "plus")}${esc(t.fyAddParcel)}</button></div>
       ${s.fyAdd ? this._parcelAddForm(fy) : ""}${this._parcelOffer(fy)}
-      ${lists || `<div class="ai-cats">${this._empty(t.emptyAllDone)}</div>`}${live}${ignored}${silent}${phone}</div>`;
+      ${lists || `<div class="ai-cats">${this._empty(t.emptyAllDone)}</div>`}${live}${phone}${except}</div>`;
+  }
+
+  /** The shops the user taught something: quiet ones (taken as arrived) and ones that send no parcels.
+   * Folded away under one calm line; each shop can be taken back on its own. */
+  _parcelExceptions(fy) {
+    const t = this.t;
+    const names = fy.parcel_shop_names || {};
+    const lists = [
+      ["silent", fy.parcel_silent || [], t.fyExceptSilent, t.fyExceptSilentHint, t.fyExceptSilentUndo],
+      ["parcel", fy.parcel_ignored || [], t.fyExceptIgnored, t.fyExceptIgnoredHint, t.fyExceptIgnoredUndo],
+    ].filter(([, items]) => items.length);
+    if (!lists.length) return "";
+    const count = lists.reduce((n, [, items]) => n + items.length, 0);
+    const open = !!this._s.fyExcept;
+    const chip = (kind, item, undo) => {
+      const name = names[item] || item;
+      const title = name.toLowerCase() === item ? name : `${name} · ${item}`;
+      return `<li class="fy-chip"><span class="nm">${esc(name)}</span><span class="dm">${esc(name.toLowerCase() === item ? "" : item)}</span><button class="icon" data-action="fy-restore-one" data-kind="${kind}" data-item="${esc(item)}" aria-label="${esc(fmt(undo, title))}">${ico("close")}</button></li>`;
+    };
+    const body = lists
+      .map(([kind, items, head, hint, undo]) => `<section class="fy-except-part"><h4>${esc(head)}</h4><p class="muted">${esc(hint)}</p><ul class="fy-chips">${items.map((x) => chip(kind, x, undo)).join("")}</ul></section>`)
+      .join("");
+    return `<div class="fy-except"><button class="fy-except-head" data-action="fy-except-open" aria-expanded="${open}">${ico("tune-variant")}<span>${esc(t.fyExcept)}</span><span class="n">${count}</span><span class="grow"></span>${ico(open ? "chevron-up" : "chevron-down")}</button>${open ? `<div class="fy-except-body">${body}</div>` : ""}</div>`;
   }
 
   // A parcel without a mail (from a person, a marketplace): its tracking number; the carrier is found from it
@@ -4462,6 +4480,11 @@ class FriedaPostfachPanel extends HTMLElement {
           this._s.fyCode = this._s.fyCode === el.dataset.id ? null : el.dataset.id;
           this._render();
         },
+        "fy-except-open": () => {
+          this._s.fyExcept = !this._s.fyExcept;
+          this._render();
+        },
+        "fy-restore-one": () => this._fyCall({ type: "friedafetch_mail/insights/restore", kind: el.dataset.kind, item: el.dataset.item }),
         "fy-parcel-add-open": () => {
           this._s.fyAdd = !this._s.fyAdd;
           this._render();

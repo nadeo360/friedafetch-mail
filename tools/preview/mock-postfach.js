@@ -322,6 +322,8 @@ function insights(data, rows) {
     subscriptions_checked: ago(0.05),
     parcel_ignored: [],
     parcel_silent: ["tee.example"],
+    // how the shops call themselves in their mails (the backend reads it from the parcels; else from the address)
+    parcel_shop_names: { "tee.example": "Teeversand", "huellen.example": "Hüllenwerk", "shop.example": "Beispiel-Shop", "amazon.de": "Amazon.de", "ebay.com": "eBay", "lampen.example": "Lampenladen", "modehaus.example": "Modehaus" },
     parcel_live: null,
     parcel_live_error: null,
     parcel_live_offer: true,
@@ -725,6 +727,12 @@ export function install({ data, q }) {
       return fy;
     }
     if (m.type === "friedafetch_mail/insights/restore") {
+      if (m.item) {
+        // one shop back: like the backend, only that one leaves its list
+        if (m.kind === "parcel") fy.parcel_ignored = fy.parcel_ignored.filter((x) => x !== m.item);
+        if (m.kind === "silent") fy.parcel_silent = fy.parcel_silent.filter((x) => x !== m.item);
+        return fy;
+      }
       if (m.kind === "parcel") fy.parcel_ignored = [];
       if (m.kind === "silent") {
         // like the backend: parcels of those shops that went quiet are asked about again

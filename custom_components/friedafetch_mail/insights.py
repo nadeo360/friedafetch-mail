@@ -330,7 +330,8 @@ class Insights:
         self.packages = list(data.get("packages") or [])
         self.parsed = list(data.get("parsed") or [])
         self.parcel_ignored = list(data.get("parcel_ignored") or [])
-        self.parcel_silent = list(data.get("parcel_silent") or [])
+        # a relay or a mail provider learned before 1.0.56 is no shop: it is dropped
+        self.parcel_silent = [d for d in data.get("parcel_silent") or [] if shipping.is_shop_domain(d)]
         self.parcel_fixes = list(data.get("parcel_fixes") or [])
         self.parcel_learn = {str(k): dict(v) for k, v in (data.get("parcel_learn") or {}).items()}
         self.weeks = dict(data.get("weeks") or {})
@@ -424,9 +425,17 @@ class Insights:
         self._remember(before)
         await self._save()
 
-    async def async_restore(self, kind: str) -> None:
-        """Show everything of a kind again (the user dismissed too much)."""
+    async def async_restore(self, kind: str, item: str | None = None) -> None:
+        """Show everything of a kind again (the user dismissed too much), or one shop of the parcel lists."""
         await self.async_load()
+        if item is not None and kind in ("parcel", "silent"):
+            listed = self.parcel_ignored if kind == "parcel" else self.parcel_silent
+            if item in listed:
+                listed.remove(item)
+                if kind == "parcel":
+                    self._subs_at = 0.0
+            await self._save()
+            return
         if kind == "parcel":
             self.parcel_ignored = []  # their shipping mails are read again from the next look on
             self._subs_at = 0.0
@@ -1017,7 +1026,8 @@ class Insights:
         when = dt_util.parse_datetime(str(summary.get("date") or ""))
         if not mid or mid in self.parsed or when is None:
             return False
-        if shipping.domain_of(email_of(((summary.get("from") or [{}])[0]).get("email"))) in self.parcel_ignored:
+        address = str(email_of(((summary.get("from") or [{}])[0]).get("email")) or "").lower()
+        if address in self.parcel_ignored or shipping.domain_of(address) in self.parcel_ignored:
             return False  # the user said this sender sends no parcels
         return dt_util.now() - when < timedelta(days=PACKAGE_DAYS) and shipping.is_candidate(summary)
 
@@ -1879,9 +1889,12 @@ class Insights:
         parcel = self._parcel(parcel_id)
         self._fix("none", parcel)
         if sender:
-            for domain in {x.get("domain") for x in parcel.get("sources") or []} | {parcel.get("domain")}:
-                if domain and domain not in self.parcel_ignored:
-                    self.parcel_ignored.append(domain)
+            for x in [*(parcel.get("sources") or []), parcel]:
+                domain = x.get("domain")
+                # a relay or a mail provider stands for many senders: only this one address is meant
+                key = domain if shipping.is_shop_domain(domain) else str(x.get("sender") or "").lower()
+                if key and key not in self.parcel_ignored:
+                    self.parcel_ignored.append(key)
         self.packages.remove(parcel)
         self._remember(before)
         await self._save()
@@ -1902,6 +1915,7 @@ class Insights:
             and not returned
             and dt_util.now() >= quiet
             and shop
+            and shipping.is_shop_domain(shop)
             and not carrier
             and shop not in self.parcel_silent
         ):
@@ -2192,6 +2206,16 @@ class Insights:
                 break
         return out
 
+    def _shop_names(self, domains: list[str]) -> dict[str, str]:
+        """How a shop calls itself in its mails, else a name from its address."""
+        names: dict[str, str] = {}
+        for p in self.packages:
+            for x in p.get("sources") or []:
+                for key in (x.get("domain"), str(x.get("sender") or "").lower()):
+                    if key in domains and x.get("shop"):
+                        names[key] = str(x["shop"])[:40]
+        return {d: names.get(d) or (d if "@" in d else shipping.domain_label(d)) for d in domains}
+
     # ------------------------------------------------------------- overview
     async def async_get(self) -> dict[str, Any]:
         """Everything of the tab, with what is known now (the slow looks run in the background)."""
@@ -2208,6 +2232,7 @@ class Insights:
             "parcels": self.parcels(),
             "parcel_ignored": list(self.parcel_ignored),
             "parcel_silent": list(self.parcel_silent),
+            "parcel_shop_names": self._shop_names([*self.parcel_ignored, *self.parcel_silent]),
             "parcel_live": "on" if self.opts.get(CONF_DHL_API_KEY) else None,
             # offer DHL's live status where it helps: open DHL parcels, no key yet, and not declined
             "parcel_live_offer": not self.opts.get(CONF_DHL_API_KEY)

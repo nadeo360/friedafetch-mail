@@ -500,6 +500,9 @@ Aktivität und den Kontakten ermittelt; davon geht nichts an eine KI, und ohne d
   **Paket von Hand:** *+ Paket* nimmt eine Sendungsnummer ohne Mail auf (von privat, aus Kleinanzeigen); der
   Versanddienst wird aus der Nummer erkannt oder gewählt. Kommt später eine Mail mit dieser Nummer, gehört sie zu
   diesem Paket; mit DHL-Schlüssel folgt ihm der Live-Status. *Rückgängig* nimmt es zurück.
+  **Ausnahmen:** Unter der Liste, eingeklappt unter einer Zeile, stehen die Shops, bei denen Frieda nicht mehr
+  nachfragt (sie melden nie eine Zustellung), und die Absender, die keine Pakete schicken – mit Namen, jeder mit eigenem
+  ×, um ihn zurückzunehmen. Eine Relay-Adresse wie Apples „E-Mail-Adresse verbergen“ wird nie als stiller Shop gelernt.
 - **Wichtige Absender** – Kontaktgruppen (oder alle Kontakte) und Adressen oder Domains, die du nennst. Ihre Mails gehen
   nie unter: Die KI stuft sie mindestens als wichtig ein, und sie werden sofort gemeldet, auch ohne KI-Sortierung.
   In der Aktivität tragen sie einen Stern.

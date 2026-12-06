@@ -720,6 +720,22 @@ export const STYLE = `
   .fy-offer .actionsbar { margin: 0; }
   .fy-offer.short { align-items: center; flex-wrap: wrap; padding: 10px 12px; }
   .fy-offer.short > div { flex: 1 1 220px; gap: 2px; }
+  .fy-except { margin: 14px 0 0; border-top: 1px solid var(--divider-color, #e0e0e0); padding-top: 6px; }
+  .fy-except-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin: 0; padding: 0 6px; border: 0; border-radius: 10px; background: none; color: var(--secondary-text-color); font: inherit; font-size: 13px; text-align: left; cursor: pointer; --mdc-icon-size: 18px; }
+  .fy-except-head:hover { background: color-mix(in srgb, var(--primary-text-color) 4%, transparent); }
+  .fy-except-head:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  .fy-except-head .n { font-variant-numeric: tabular-nums; padding: 0 7px; border-radius: 9px; background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); font-size: 12px; line-height: 18px; }
+  .fy-except-head .grow { flex: 1; }
+  .fy-except-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 6px 6px 4px; }
+  .fy-except-part { min-width: 0; }
+  .fy-except-part h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+  .fy-except-part p { margin: 0 0 8px; font-size: 12.5px; }
+  .fy-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .fy-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; box-sizing: border-box; min-height: 32px; padding: 0 2px 0 12px; border-radius: 16px; background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); font-size: 13px; }
+  .fy-chip .nm { flex: 0 0 auto; max-width: 65%; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fy-chip .dm { flex: 0 1 auto; min-width: 0; color: var(--secondary-text-color); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fy-chip .dm:empty { display: none; }
+  .fy-chip button.icon { flex: none; width: 28px; height: 28px; --mdc-icon-size: 16px; color: var(--secondary-text-color); }
 
   /* ---------------------------------------------------------------- the week: trend lines */
   .fy-tile { position: relative; }

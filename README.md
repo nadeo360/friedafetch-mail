@@ -464,6 +464,9 @@ the mailbox, the activity and the contacts; nothing of it goes to an AI, and not
   **A parcel by hand:** *+ Parcel* takes a tracking number without a mail (from a person, a marketplace); the carrier is
   found from the number or chosen. A mail with that number later joins this parcel; with a DHL key the live status
   follows it. *Undo* takes it back.
+  **Exceptions:** below the list, folded under one line, are the shops Frieda no longer asks about (they never write
+  when a parcel arrived) and the senders that send no parcels – by name, each with its own × to take it back. A relay
+  address such as Apple's “hide my email” is never learned as a quiet shop.
 - **Important senders** – contact groups (or every contact) and addresses or domains you name. Their mail is never lost
   among the rest: the AI rates it at least as important, and it is announced right away also without AI sorting.
   The activity marks them with a star.

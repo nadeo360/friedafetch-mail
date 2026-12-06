@@ -1136,6 +1136,7 @@ async def ws_insights_dismiss(
         vol.Required("type"): f"{DOMAIN}/insights/restore",
         vol.Optional("entry_id"): str,
         vol.Required("kind"): vol.In((*INSIGHT_KINDS[:3], "parcel", "silent")),
+        vol.Optional("item"): vol.All(str, vol.Length(min=1, max=253)),
     }
 )
 @websocket_api.require_admin
@@ -1146,7 +1147,7 @@ async def ws_insights_restore(
 ) -> None:
     """Show the dismissed ones of a kind again."""
     insights = _insights(hass, msg.get("entry_id"))
-    await insights.async_restore(msg["kind"])
+    await insights.async_restore(msg["kind"], msg.get("item"))
     connection.send_result(msg["id"], await insights.async_get())
 
 

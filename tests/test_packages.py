@@ -14,7 +14,8 @@ from pytest_homeassistant_custom_component.common import async_capture_events
 from custom_components.friedafetch_mail.activity import ActivityLog
 from custom_components.friedafetch_mail.const import EVENT_PACKAGE
 from custom_components.friedafetch_mail.insights import Insights
-from custom_components.friedafetch_mail.packages import is_candidate, items, parse, tracking_url
+from custom_components.friedafetch_mail.packages import domain_label as shipping_domain_label
+from custom_components.friedafetch_mail.packages import is_candidate, is_shop_domain, items, parse, tracking_url
 
 SENT = datetime(2026, 10, 22, 7, 30, tzinfo=dt_util.get_default_time_zone())
 
@@ -817,3 +818,85 @@ def test_order_and_item_patterns_on_hostile_text() -> None:
         parse(_mail("versand@shop.example", "Bestellbestätigung"), text, SENT)
         _names_in([{"name": text[:200]}], text)
         assert time.perf_counter() - started < 1.0, text[:40]
+
+
+async def test_a_relay_address_is_no_shop(hass: HomeAssistant) -> None:
+    """Apple's "hide my email" relays mails of many shops: a quiet parcel from there teaches nothing, and an old
+    learned relay is dropped on load."""
+    insights = await _insights(hass)
+    info = _info(
+        "bestellung_at_shop.example_abc@privaterelay.appleid.com",
+        "Ihre Bestellung ist auf dem Weg",
+        "Beispielshop",
+        "Ihre Bestellung ist auf dem Weg. Sendungsnummer LX700399566DE",
+        dt_util.now() - timedelta(days=6),
+        "<r1>",
+    )
+    insights._merge_parcel(info, fire=False)  # noqa: SLF001
+    [parcel] = insights.parcels()
+    await insights.async_parcel_arrived(parcel["id"])
+    assert insights.parcel_silent == []
+
+    insights.parcel_silent = ["nudient.example", "privaterelay.appleid.com"]
+    await insights._save()  # noqa: SLF001
+    insights._loaded = False  # noqa: SLF001
+    await insights.async_load()
+    assert insights.parcel_silent == ["nudient.example"]
+
+
+async def test_never_parcels_from_a_relay_means_that_one_address(hass: HomeAssistant) -> None:
+    insights = await _insights(hass)
+    info = _info(
+        "versand_at_shop.example_xyz@privaterelay.appleid.com",
+        "Ihr Paket ist unterwegs",
+        "Beispielshop",
+        "Sendungsnummer LX700399577DE",
+        dt_util.now() - timedelta(days=1),
+        "<r2>",
+    )
+    insights._merge_parcel(info, fire=False)  # noqa: SLF001
+    [parcel] = insights.parcels()
+    await insights.async_parcel_ignore(parcel["id"], sender=True)
+    assert insights.parcel_ignored == ["versand_at_shop.example_xyz@privaterelay.appleid.com"]
+    summary = {"message_id": "<r3>", "date": dt_util.now().isoformat(), "subject": "Ihr Paket ist unterwegs"}
+    same = summary | {"from": [{"email": "versand_at_shop.example_xyz@privaterelay.appleid.com"}]}
+    other = summary | {"from": [{"email": "news_at_tee.example_q@privaterelay.appleid.com"}]}
+    assert not insights._parcel_candidate(same)  # noqa: SLF001
+    assert insights._parcel_candidate(other)  # noqa: SLF001 - another shop behind the same relay still counts
+
+
+async def test_one_shop_is_taken_back_and_named(hass: HomeAssistant) -> None:
+    insights = await _insights(hass)
+    info = _info(
+        "shop@nudient.example", "Ihre Bestellung ist auf dem Weg", "NUDIENT", "Sendungsnummer LX700399588DE",
+        dt_util.now() - timedelta(days=1), "<n1>",
+    )  # fmt: skip
+    insights._merge_parcel(info, fire=False)  # noqa: SLF001
+    insights.parcel_silent = ["nudient.example", "tee.example"]
+    insights.parcel_ignored = ["werbung.example"]
+    view = await insights.async_get()
+    assert view["parcel_shop_names"] == {
+        "werbung.example": "Werbung",
+        "nudient.example": "NUDIENT",
+        "tee.example": "Tee",
+    }
+    await insights.async_restore("silent", "tee.example")
+    await insights.async_restore("parcel", "werbung.example")
+    await insights.async_restore("silent", "gibt-es-nicht.example")  # not listed: nothing happens
+    assert (insights.parcel_silent, insights.parcel_ignored) == (["nudient.example"], [])
+
+
+def test_readable_names_from_addresses() -> None:
+    assert [shipping_domain_label(d) for d in ("mail.tee.example", "shop.example.co.uk", "amazon.de", "localhost")] == [
+        "Tee",
+        "Example",
+        "Amazon",
+        "Localhost",
+    ]
+    assert [is_shop_domain(d) for d in ("amazon.de", "privaterelay.appleid.com", "mail.gmx.de", "", None)] == [
+        True,
+        False,
+        False,
+        False,
+        False,
+    ]

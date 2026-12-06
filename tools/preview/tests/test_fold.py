@@ -69,12 +69,24 @@ def test_a_parcel_without_news_asks_and_learns(open_panel) -> None:
     asking = ".fy-quiet:not(.assumed):not(.late):not(.guess)"  # late, a guessed shop and a refund ask other things
     assert panel.text(f"{asking} > span") == "Seit 6 Tagen keine Neuigkeit – angekommen?"
     assert panel.text(".fy-quiet.assumed > span") == "Teeversand meldet keine Zustellung"
-    assert panel.text('[data-widget="fy-parcels"] .subbar .muted') == "Ohne Zustellmeldung: tee.example"
+    assert panel.text('[data-widget="fy-parcels"] .fy-except-head') == "Ausnahmen1"
     panel.click(f'{asking} [data-action="fy-parcel-arrived"]', 600)  # it came: delivered, and the shop is learned
     assert panel.text(f"{asking} > span") == "Seit 15 Tagen beim Shop – ist das Geld da?"  # only the return asks now
     assert panel.js("return el._s.insights.parcel_silent;") == ["tee.example", "huellen.example"]
     assert panel.text(".undobar .ut") == "Als angekommen vermerkt"
     panel.click('.fy-quiet.assumed [data-action="fy-parcel-waiting"]', 600)  # "still missing": on its way again
     assert panel.js("return el._s.insights.parcels.find((p) => p.id === 'k7').status;") == "in_transit"
-    panel.click('[data-widget="fy-parcels"] [data-action="fy-restore"][data-kind="silent"]', 600)
+    # the exceptions fold away; each shop shows its own name and is taken back on its own
+    panel.click('[data-widget="fy-parcels"] [data-action="fy-except-open"]', 300)
+    assert panel.js(
+        "return [...root.querySelectorAll('.fy-chip')].map((c) => [c.querySelector('.nm').textContent, c.querySelector('.dm').textContent]);"
+    ) == [["Teeversand", "tee.example"], ["Hüllenwerk", "huellen.example"]]
+    assert (
+        panel.js("return root.querySelector('.fy-chip [data-item=\"huellen.example\"]').getAttribute('aria-label');")
+        == "Hüllenwerk · huellen.example: wieder nachfragen"
+    )
+    panel.click('.fy-chip [data-action="fy-restore-one"][data-item="huellen.example"]', 600)
+    assert panel.js("return el._s.insights.parcel_silent;") == ["tee.example"]
+    panel.click('.fy-chip [data-action="fy-restore-one"][data-item="tee.example"]', 600)
     assert panel.js("return el._s.insights.parcel_silent;") == []
+    assert panel.count(".fy-except") == 0  # nothing left to show

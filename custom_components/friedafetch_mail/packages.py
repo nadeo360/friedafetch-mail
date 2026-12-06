@@ -286,6 +286,45 @@ def domain_of(address: str) -> str:
     return address.rsplit("@", 1)[-1].lower() if "@" in address else ""
 
 
+# addresses that stand for someone else: a relay hides the shop, a mail provider is a person, never a shop
+_NOT_SHOPS = (
+    "privaterelay.appleid.com",
+    "icloud.com",
+    "me.com",
+    "mac.com",
+    "mozmail.com",
+    "duck.com",
+    "simplelogin.com",
+    "anonaddy.me",
+    "gmail.com",
+    "googlemail.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "yahoo.com",
+    "gmx.de",
+    "gmx.net",
+    "web.de",
+    "t-online.de",
+    "posteo.de",
+    "mailbox.org",
+)
+
+
+def is_shop_domain(domain: str | None) -> bool:
+    """A sender domain that names one shop (not a relay or a mail provider shared by many)."""
+    return bool(domain) and not any(domain == d or domain.endswith("." + d) for d in _NOT_SHOPS)
+
+
+def domain_label(domain: str) -> str:
+    """A readable name from an address: "shop.example.co.uk" → "Shop", "mail.tee.example" → "Tee"."""
+    parts = [x for x in domain.lower().split(".") if x]
+    if len(parts) >= 3 and len(parts[-1]) == 2 and parts[-2] in {"co", "com", "org", "net", "ac"}:
+        parts = parts[:-1]
+    core = parts[-2] if len(parts) >= 2 else (parts[0] if parts else domain)
+    return core[:1].upper() + core[1:]
+
+
 def is_candidate(summary: dict[str, Any]) -> bool:
     """A mail that may be about a parcel: from a carrier, or with a shipping word in its subject."""
     sender = str(((summary.get("from") or [{}])[0]).get("email") or "")

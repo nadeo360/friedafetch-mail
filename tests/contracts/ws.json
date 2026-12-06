@@ -333,6 +333,9 @@
   "parcel_live_error": "null",
   "parcel_live_offer": "bool",
   "parcel_phone": "bool",
+  "parcel_shop_names": {
+   "*": "str"
+  },
   "parcel_silent": [],
   "parcels": [
    {
@@ -532,6 +535,9 @@
   "parcel_live_error": "null",
   "parcel_live_offer": "bool",
   "parcel_phone": "bool",
+  "parcel_shop_names": {
+   "*": "str"
+  },
   "parcel_silent": [],
   "parcels": [
    {
@@ -701,6 +707,9 @@
   "parcel_live_error": "null",
   "parcel_live_offer": "bool",
   "parcel_phone": "bool",
+  "parcel_shop_names": {
+   "*": "str"
+  },
   "parcel_silent": [],
   "parcels": [
    {

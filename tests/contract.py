@@ -17,7 +17,14 @@ from pathlib import Path
 from typing import Any
 
 CONTRACTS = Path(__file__).parent / "contracts" / "ws.json"
-MAPS = {"entities", "folders", "rules", "kinds", "opts"}  # dict fields whose keys are data, not names
+MAPS = {
+    "entities",
+    "folders",
+    "rules",
+    "kinds",
+    "opts",
+    "parcel_shop_names",
+}  # dict fields whose keys are data, not names
 FREE = {"params", "details"}  # whatever the tool in question takes or reports: not part of the contract
 
 
