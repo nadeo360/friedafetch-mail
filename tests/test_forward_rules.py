@@ -171,3 +171,23 @@ async def test_without_approvals_an_assistant_cannot_set_up_forwarding(hass: Hom
         assert await entry.runtime_data.rules.async_list() == []
         # the panel (a person) may
         assert (await entry.runtime_data.rules.async_create(dict(INVOICE_RULE)))["actions"]["forward_to"]
+
+
+async def test_several_recipients_and_rules_make_one_forward(hass: HomeAssistant) -> None:
+    engine, forwarder = await _engine(
+        hass,
+        [_invoice(1)],
+        {**INVOICE_RULE, "actions": {"forward_to": "anna@example.com, Max@example.com", "stop": False}},
+    )
+    await engine.async_create(
+        {
+            "name": "Alles von Shops",
+            "conditions": [{"field": "from", "op": "domain", "value": "example.org"}],
+            "actions": {"forward_to": ["max@example.com", "steuer@example.net"]},
+        }
+    )
+    await engine.async_run(scope="new")
+    forwarder.assert_awaited_once()  # one mail to everyone, not one per rule
+    args, kwargs = forwarder.await_args
+    assert args[2] == ["anna@example.com", "Max@example.com", "steuer@example.net"]
+    assert "Rechnungen an Buchhaltung, Alles von Shops" in kwargs["note"]
