@@ -50,7 +50,7 @@ hast, nutzen dessen Verbindung und zeigen im Panel dieselbe Kontoauswahl mit den
 ## Voraussetzungen
 
 - Home Assistant 2026.10 oder neuer
-- **Frieda 3.0 oder neuer** (`friedafetch`; bei älteren Versionen bittet eine Reparatur ums Update) mit mindestens
+- **Frieda 3.1 oder neuer** (`friedafetch`; bei älteren Versionen bittet eine Reparatur ums Update) mit mindestens
   einem Konto bei einem Anbieter, den Frieda kennt. Frieda Postfach nutzt dessen Verbindung (Server, TLS und Passwort)
   und fragt selbst nie nach Login oder Passwort. Konten in Frieda ohne Frieda Postfach erscheinen in der Kontoauswahl
   des Panels mit *Einrichten*; das öffnet den Dialog von Home Assistant zum Hinzufügen.

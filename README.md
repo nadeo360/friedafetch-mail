@@ -50,7 +50,7 @@ connection and show the same account switch in their panels, with the names from
 ## Requirements
 
 - Home Assistant 2026.10 or newer
-- **Frieda 3.0 or newer** (`friedafetch`; with older versions a repair asks for the update), set up with at least one
+- **Frieda 3.1 or newer** (`friedafetch`; with older versions a repair asks for the update), set up with at least one
   account at any provider Frieda supports. Frieda Postfach uses that account's connection (its servers, TLS and
   password); it never asks for a login or password itself. Accounts in Frieda that have no Frieda Postfach yet show
   up in the panel's account switcher with *Set up*, which opens Home Assistant's dialog for adding it.
