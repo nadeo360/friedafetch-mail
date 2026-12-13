@@ -36,6 +36,17 @@ Frieda Postfach is the part that **acts on its own**:
 Keeping this separate means Frieda itself stays a pure connector: no background connections, no scheduled jobs and
 no file writes unless you install Frieda Postfach.
 
+## The Frieda family
+
+| Module | What for |
+|---|---|
+| [**Frieda**](https://github.com/nadeo360/friedafetch) (`friedafetch`) | MCP connector: gives AI assistants controlled access to mail, calendars, contacts and notes – at iCloud, Gmail, Telekom, GMX, WEB.DE, Posteo, mailbox.org or any IMAP provider. The base of the extensions. |
+| [**Frieda Postfach**](https://github.com/nadeo360/friedafetch-mail) (`friedafetch_mail`) | Inbox automation: rules with push, receipts, parcels, the daily overview, optional AI sorting. |
+| [**Frieda Drop It!**](https://github.com/nadeo360/friedafetch-dropit) (`friedafetch_dropit`) | GDPR erasure requests to data brokers: sending in rounds, deadlines, reminders, complaint drafts. |
+
+All three install through the Marketplace (HACS). The extensions attach to an account you set up in Frieda, use its
+connection and show the same account switch in their panels, with the names from Frieda.
+
 ## Requirements
 
 - Home Assistant 2026.10 or newer

@@ -36,6 +36,17 @@ Frieda Postfach ist der Teil, der **selbstständig handelt**:
 Durch die Trennung bleibt Frieda selbst ein reiner Connector: ohne Hintergrundverbindungen, ohne zeitgesteuerte
 Aufgaben und ohne Dateizugriffe – solange Frieda Postfach nicht installiert ist.
 
+## Die Frieda-Familie
+
+| Modul | Wofür |
+|---|---|
+| [**Frieda**](https://github.com/nadeo360/friedafetch) (`friedafetch`) | MCP-Connector: gibt KI-Assistenten kontrollierten Zugriff auf Mail, Kalender, Kontakte und Notizen – bei iCloud, Gmail, Telekom, GMX, WEB.DE, Posteo, mailbox.org oder jedem IMAP-Anbieter. Grundlage der Erweiterungen. |
+| [**Frieda Postfach**](https://github.com/nadeo360/friedafetch-mail) (`friedafetch_mail`) | Posteingangs-Automatik: Regeln mit Push, Belege, Pakete, Tagesüberblick, optionale KI-Sortierung. |
+| [**Frieda Drop It!**](https://github.com/nadeo360/friedafetch-dropit) (`friedafetch_dropit`) | Löschanträge nach der DSGVO an Datenhändler: Versand in Runden, Fristen, Erinnerungen, Beschwerde-Entwürfe. |
+
+Alle drei installierst du über den Marketplace (HACS). Die Erweiterungen hängen sich an ein Konto, das du in Frieda eingerichtet
+hast, nutzen dessen Verbindung und zeigen im Panel dieselbe Kontoauswahl mit den Namen aus Frieda.
+
 ## Voraussetzungen
 
 - Home Assistant 2026.10 oder neuer
