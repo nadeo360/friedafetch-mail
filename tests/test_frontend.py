@@ -69,7 +69,7 @@ async def test_websocket_rule_lifecycle(hass: HomeAssistant, hass_ws_client) -> 
         await ws.send_json({"id": 1, "type": "friedafetch_mail/accounts"})
         msg = await ws.receive_json()
         account = msg["result"]["accounts"][0]
-        assert msg["success"] and account["entry_id"] == entry.entry_id and account["label"] == "test"
+        assert msg["success"] and account["entry_id"] == entry.entry_id and account["label"] == "icloud"
         assert account["rules_total"] == 0 and account["rules_auto"] is True and account["rules_push"] is True
 
         await ws.send_json({"id": 2, "type": "friedafetch_mail/mailboxes"})

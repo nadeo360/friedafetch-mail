@@ -44,7 +44,7 @@ async def test_problem_sensor_and_repair(hass: HomeAssistant, freezer: FrozenDat
     core = await setup_core(hass)
     entry = await setup_postfach(hass, core, rules_auto=False)
     link = entry.runtime_data
-    sensor = "binary_sensor.frieda_postfach_test_problem"
+    sensor = "binary_sensor.frieda_postfach_icloud_problem"
     assert hass.states.get(sensor).state == "off"
 
     link.state.error = "IMAP operation failed: no answer from the server in time"
