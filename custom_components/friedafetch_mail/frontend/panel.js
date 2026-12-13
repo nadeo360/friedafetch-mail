@@ -1791,7 +1791,7 @@ class FriedaPostfachPanel extends HTMLElement {
       match: "all",
       enabled: true,
       conditions: [{ field: "from", op: "contains", value: "" }],
-      actions: { move_to: null, mark_seen: null, flag: null, delete: false, stop: true, save_attachments: false, attachments_folder: null },
+      actions: { move_to: null, mark_seen: null, flag: null, delete: false, stop: true, save_attachments: false, attachments_folder: null, forward_to: [] },
     };
   }
 
@@ -1819,6 +1819,10 @@ class FriedaPostfachPanel extends HTMLElement {
       stop: c("f-stop") ?? true,
       save_attachments: c("f-save") ?? false,
       attachments_folder: (v("f-save-folder") || "").trim() || null,
+      forward_to: (v("f-forward") ?? (e.actions?.forward_to || []).join(", "))
+        .split(/[,;\s]+/)
+        .map((x) => x.trim())
+        .filter(Boolean),
     };
     return e;
   }
@@ -2429,6 +2433,7 @@ class FriedaPostfachPanel extends HTMLElement {
     if (a.flag === true) out.push(["flag-outline", t.aFlag]);
     if (a.flag === false) out.push(["flag-off-outline", t.aUnflag]);
     if (a.save_attachments) out.push(["paperclip", t.aSave + (a.attachments_folder ? ` → ${a.attachments_folder}` : "")]);
+    if (a.forward_to?.length) out.push(["email-fast-outline", fmt(t.aForward, a.forward_to.join(", "))]);
     return out;
   }
 
@@ -2620,6 +2625,8 @@ class FriedaPostfachPanel extends HTMLElement {
       <div class="row"><label></label><label class="opt"><input type="checkbox" class="switch" id="f-delete" ${a.delete ? "checked" : ""}><span>${esc(t.delete)}</span></label></div>
       <div class="row"><label></label><label class="opt"><input type="checkbox" class="switch" id="f-save" ${a.save_attachments ? "checked" : ""}><span>${esc(t.saveAttachments)}</span></label></div>
       <div class="row"><label for="f-save-folder">${esc(t.attachmentsFolder)}</label><input type="text" id="f-save-folder" class="grow" value="${esc(a.attachments_folder || "")}" placeholder="${esc(t.attachmentsHint)}"></div>
+      <div class="row"><label for="f-forward">${esc(t.forwardTo)}</label><input type="text" id="f-forward" class="grow" inputmode="email" autocomplete="off" value="${esc((a.forward_to || []).join(", "))}" placeholder="${esc(t.forwardHint)}"></div>
+      <div class="row"><label></label><p class="muted fwdnote grow">${esc(this._account()?.can_forward === false ? t.forwardOff : t.forwardNote)}</p></div>
       <div class="row"><label></label><label class="opt"><input type="checkbox" class="switch" id="f-stop" ${a.stop !== false ? "checked" : ""}><span>${esc(t.stop)}</span></label></div>
       <div class="row"><label></label><label class="opt"><input type="checkbox" class="switch" id="f-enabled" ${e.enabled ? "checked" : ""}><span>${esc(t.enabled)}</span></label></div>
       <div class="actionsbar"><button data-action="save" ${this._s.busy ? "disabled" : ""}>${esc(t.save)}</button><button class="secondary" data-action="cancel">${esc(t.cancel)}</button></div>
@@ -2701,6 +2708,7 @@ class FriedaPostfachPanel extends HTMLElement {
       if (a.flag === true) parts.push(t.aFlag);
       if (a.flag === false) parts.push(t.aUnflag);
       if (a.save_attachments) parts.push(t.aSave);
+      if (a.forward_to?.length) parts.push(fmt(t.aForward, esc(a.forward_to.join(", "))));
       return parts.join(", ");
     };
     const rows = (r.actions || [])

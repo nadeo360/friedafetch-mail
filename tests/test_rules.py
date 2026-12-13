@@ -121,6 +121,7 @@ async def test_engine_crud_and_persistence(hass: HomeAssistant) -> None:
         "stop": True,
         "save_attachments": False,
         "attachments_folder": None,
+        "forward_to": [],
     }
     with pytest.raises(RuleNotFound):
         await engine.async_update("nope", {"name": "x"})

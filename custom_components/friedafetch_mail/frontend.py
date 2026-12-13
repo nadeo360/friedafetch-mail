@@ -227,6 +227,10 @@ async def ws_accounts(hass: HomeAssistant, connection: websocket_api.ActiveConne
                 "mail_enabled": bool(core_opts.get(CONF_ENABLE_MAIL, DEFAULT_ENABLE_MAIL)),
                 "read_only": bool(core_opts.get(CONF_READ_ONLY, DEFAULT_READ_ONLY)),
                 "allow_delete": bool(core_opts.get(CONF_ALLOW_DELETE, DEFAULT_ALLOW_DELETE)),  # the trash action
+                # rules can forward: Frieda knows how, and sending is allowed for the account
+                "can_forward": link.rules.forwarder is not None
+                and not core_opts.get(CONF_READ_ONLY, DEFAULT_READ_ONLY)
+                and bool(core_opts.get(CONF_ALLOW_SEND_MAIL, DEFAULT_ALLOW_SEND_MAIL)),
                 "rules_auto": bool(opts.get(CONF_RULES_AUTO, DEFAULT_RULES_AUTO)),
                 "rules_interval": int(opts.get(CONF_RULES_INTERVAL, DEFAULT_RULES_INTERVAL)),
                 "rules_push": bool(opts.get(CONF_RULES_PUSH, DEFAULT_RULES_PUSH)),

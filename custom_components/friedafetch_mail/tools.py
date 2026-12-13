@@ -34,6 +34,13 @@ _ACTIONS = {
         "save_attachments", description="Store the attachments in the Frieda attachment folder (e.g. receipts)"
     ): bool,
     vol.Optional("attachments_folder", description="Subfolder for stored attachments, e.g. 'Receipts'"): str,
+    vol.Optional(
+        "forward_to",
+        description=(
+            "Forward matching new messages (as attachment) to these addresses, at most 5; [] removes forwarding. "
+            "Needs the user's approval; the account's send rules apply"
+        ),
+    ): [str],
 }
 
 
@@ -54,6 +61,19 @@ class RuleTool(ICloudTool):
     def _destructive(actions: dict[str, Any] | None) -> bool:
         return bool(actions) and bool(actions.get("delete") or actions.get("move_to"))
 
+    # A forwarding rule sends mail to someone else again and again: the way to carry a mailbox off. An assistant may
+    # set one up only with the user's approval; without approvals it is done in the Postfach panel.
+    @staticmethod
+    def _forwards(actions: dict[str, Any] | None) -> bool:
+        return bool(actions) and bool(actions.get("forward_to"))
+
+    def _check_forwarding(self, args: dict[str, Any]) -> None:
+        if self._forwards(self._resulting_actions(args)) and self.clients.approvals is None:
+            raise ValueError(
+                "Forwarding rules need the user's approval, and approvals are off for this account: the user can "
+                "set the rule up in the Frieda Postfach panel"
+            )
+
     def _reason_for(self, *, deletes: bool, mass: bool) -> str | None:
         if self.clients.approvals is None:
             return None
@@ -68,11 +88,16 @@ class RuleTool(ICloudTool):
         return dict(args.get("actions") or {})
 
     def is_critical(self, args: dict[str, Any]) -> bool:
-        return self._destructive(self._resulting_actions(args))
+        actions = self._resulting_actions(args)
+        return self._destructive(actions) or self._forwards(actions)
 
     def approval_reason(self, args: dict[str, Any]) -> str | None:
         actions = self._resulting_actions(args)
-        if not self._destructive(actions) or args.get("enabled") is False:
+        if args.get("enabled") is False:
+            return None
+        if self._forwards(actions) and self.clients.approvals is not None:
+            return "rule"
+        if not self._destructive(actions):
             return None
         return self._reason_for(deletes=bool(actions.get("delete")), mass=True)
 
@@ -83,6 +108,8 @@ class RuleTool(ICloudTool):
             parts.append("action: delete (trash)")
         if actions.get("move_to"):
             parts.append(f"action: move to {actions['move_to']}")
+        if actions.get("forward_to"):
+            parts.append("action: forward to " + ", ".join(map(str, actions["forward_to"])))
         conds = args.get("conditions") or []
         if conds:
             parts.append(
@@ -128,6 +155,7 @@ class CreateRule(RuleTool):
     )
 
     async def run(self, hass, args):
+        self._check_forwarding(args)
         return await self.rules.async_create(args)
 
 
@@ -160,11 +188,14 @@ class UpdateRule(RuleTool):
 
     def approval_reason(self, args: dict[str, Any]) -> str | None:
         actions = self._resulting_actions(args)
+        if self._forwards(actions) and self.clients.approvals is not None:
+            return "rule"
         if not self._destructive(actions):
             return None
         return self._reason_for(deletes=bool(actions.get("delete")), mass=True)
 
     async def run(self, hass, args):
+        self._check_forwarding(args)
         rule_id = args.pop("rule_id")
         if not args:
             raise ValueError("No fields to update")

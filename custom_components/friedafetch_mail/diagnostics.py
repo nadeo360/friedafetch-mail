@@ -40,6 +40,7 @@ TO_REDACT = {
     CONF_PARCEL_PERSON,  # person.<name>
 }
 FOLDER_KEYS = ("move_to", "attachments_folder")  # rule actions that name a folder
+ADDRESS_KEYS = ("forward_to",)  # rule actions that name people
 RUN_KEYS = ("started", "finished", "trigger", "scope", "checked", "matched", "actions", "idle", "runs")
 
 
@@ -91,9 +92,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Any) ->
                 "match": r.get("match"),
                 "conditions": [{"field": c.get("field"), "op": c.get("op")} for c in r.get("conditions") or []],
                 "actions": {
-                    k: "**REDACTED**" if k in FOLDER_KEYS else v
+                    k: "**REDACTED**" if k in FOLDER_KEYS or k in ADDRESS_KEYS else v
                     for k, v in (r.get("actions") or {}).items()
-                    if v not in (None, False)
+                    if v not in (None, False, [])
                 },
                 "hits": r.get("hits"),
             }

@@ -91,6 +91,16 @@ Nothing runs automatically on accounts that Frieda keeps in read-only mode; dry 
   `attachments_folder`, e.g. `Receipts`) and `stop` (default: skip further rules for this message). Deleting needs
   Frieda's "Allow deleting" option; attachments are stored before a message is moved or deleted and need Frieda's
   attachment folder (Frieda → Configure → Tools and account).
+- **Forwarding:** `forward_to` (up to 5 addresses; "Forward to" in the panel) sends every newly arriving message the
+  rule matches to these addresses as an attachment, with the rule's name in the text. Frieda's send rules apply:
+  "Allow sending e-mails" (not in read-only mode), the recipients policy and the hourly quota for sent mail.
+  Protection against loops and mass sending:
+  - Only newly arriving mail is forwarded, never on runs over the whole mailbox.
+  - Mail from a forward address, from the account itself, and mail Frieda forwarded already (header
+    `X-Frieda-Forwarded`) is not forwarded.
+  - At most 20 forwards per run; the rest follows with the next run.
+  - An assistant can create or change a forwarding rule only with your approval. With Frieda's approvals off, this is
+    done in the panel only.
 - **Only new mail** since the last run is processed automatically. The very first run only sets the baseline. For
   existing mail use the panel or `mail_run_rules` with `scope: "all"` (newest 2000 messages) and `dry_run: true`.
 - **Batched execution:** matches are grouped per action and executed in a few IMAP commands.
@@ -362,7 +372,7 @@ Automations can react to these events (data stays on the Home Assistant event bu
 
 | Event | When | Data |
 |---|---|---|
-| `friedafetch_mail_rule_matched` | a rule acted on a message (real runs only, at most 25 per run) | `account`, `rule`, `rule_id`, `trigger`, `mailbox`, `uid`, `subject`, `from`, `move_to`, `delete`, `mark_seen`, `flag` |
+| `friedafetch_mail_rule_matched` | a rule acted on a message (real runs only, at most 25 per run) | `account`, `rule`, `rule_id`, `trigger`, `mailbox`, `uid`, `subject`, `from`, `move_to`, `delete`, `mark_seen`, `flag`, `forward_to` |
 | `friedafetch_mail_rated` | the AI rated a mail | `account`, `uid`, `subject`, `from`, `from_domain`, `category`, `importance`, `reason`, `mode`, `applied` |
 | `friedafetch_mail_important` | like `rated`, from the importance threshold on | same as `rated` |
 | `friedafetch_mail_package` | a parcel changed its status (from a shipping mail or DHL's live status), or a reminder (`reminder`: `pickup_due`, `late`) | `account`, `status`, `previous`, `kind` (`parcel`/`return`), `carrier`, `number`, `url`, `shop`, `order`, `eta`, `window`, `late`, `live`, `subject`, `updated`, `reminder` |

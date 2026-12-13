@@ -207,6 +207,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
         attachment_saver=clients.attachments.async_save if clients.attachments is not None else None,
     )
     await rules.async_load()
+    rules.forwarder = _forwarder(clients)
+    rules.own_addresses = {
+        str(a).casefold() for a in (core.data.get(CONF_APPLE_ID), getattr(clients.mail, "from_address", None)) if a
+    }
     activity = ActivityLog(hass, core.entry_id)
     await activity.async_load()
     rules.activity = activity
@@ -676,6 +680,19 @@ def _parse_clock(value: Any) -> tuple[int, int] | None:
     if not (0 <= hour <= 23 and 0 <= minute <= 59):
         return None
     return hour, minute
+
+
+def _forwarder(clients: Any) -> Any | None:
+    """Forwarding for rules through Frieda (sending must be allowed; quota and recipients policy apply there)."""
+    try:
+        from custom_components.friedafetch.tools_mail import async_checked_forward  # noqa: PLC0415
+    except ImportError:  # Frieda before 3.1
+        return None
+
+    async def forward(mailbox: str, uid: int, to: list[str], *, note: str = "") -> Any:
+        return await async_checked_forward(clients, mailbox, uid, to, note=note)
+
+    return forward
 
 
 def _display_name(hass: HomeAssistant, core: ConfigEntry) -> str:

@@ -14,6 +14,7 @@
      "next_run": "null",
      "push": "null"
     },
+    "can_forward": "bool",
     "core_entry_id": "str",
     "digest_time": "null",
     "entry_id": "str",
@@ -1027,6 +1028,7 @@
      "attachments_folder": "null",
      "delete": "bool",
      "flag": "null",
+     "forward_to": [],
      "mark_seen": "null",
      "move_to": "null",
      "save_attachments": "bool",
@@ -1070,6 +1072,7 @@
     "attachments_folder": "null",
     "delete": "bool",
     "flag": "null",
+    "forward_to": [],
     "mark_seen": "null",
     "move_to": "null",
     "save_attachments": "bool",
@@ -1097,6 +1100,7 @@
    {
     "delete": "bool",
     "flag": "null",
+    "forward_to": [],
     "from": [
      "str"
     ],

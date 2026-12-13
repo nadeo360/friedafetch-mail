@@ -91,6 +91,16 @@ Auf Konten, die Frieda im Nur-Lesen-Modus betreibt, läuft nichts automatisch; P
   `attachments_folder`, z. B. `Belege`) und `stop` (Standard: weitere Regeln für diese Mail überspringen). Löschen
   braucht Friedas Option „Löschen erlauben“; Anhänge werden vor dem Verschieben oder Löschen gespeichert und brauchen
   Friedas Anhang-Ordner (Frieda → Konfigurieren → Tools und Konto).
+- **Weiterleiten:** `forward_to` (bis zu 5 Adressen; im Panel „Weiterleiten an“) schickt jede neu eingehende Mail,
+  auf die die Regel passt, als Anhang an diese Adressen, mit dem Regelnamen im Text. Es gelten Friedas Sende-Regeln:
+  „Senden von E-Mails erlauben“ (nicht im Nur-Lesen-Modus), Empfänger-Richtlinie und Stundenkontingent für gesendete
+  Mails. Schutz vor Schleifen und Massenversand:
+  - Weitergeleitet wird nur bei neu eingehenden Mails, nie bei Läufen über das ganze Postfach.
+  - Mails von einer Weiterleitungsadresse, vom Konto selbst und Mails, die Frieda schon weitergeleitet hat
+    (Kopfzeile `X-Frieda-Forwarded`), werden nicht weitergeleitet.
+  - Höchstens 20 Weiterleitungen pro Lauf; der Rest folgt im nächsten Lauf.
+  - Ein Assistent kann eine Weiterleitungsregel nur mit deiner Freigabe anlegen oder ändern. Sind Friedas Freigaben
+    aus, geht das nur im Panel.
 - **Nur neue Mails** seit dem letzten Lauf werden automatisch verarbeitet. Der allererste Lauf setzt nur die
   Ausgangsbasis. Für Bestandsmails gibt es das Panel oder `mail_run_rules` mit `scope: "all"` (neueste 2000 Mails)
   und `dry_run: true`.
@@ -386,7 +396,7 @@ Automationen können auf diese Ereignisse reagieren (die Daten bleiben auf dem E
 
 | Ereignis | Wann | Daten |
 |---|---|---|
-| `friedafetch_mail_rule_matched` | eine Regel wurde auf eine Mail angewendet (nur echte Läufe, höchstens 25 pro Lauf) | `account`, `rule`, `rule_id`, `trigger`, `mailbox`, `uid`, `subject`, `from`, `move_to`, `delete`, `mark_seen`, `flag` |
+| `friedafetch_mail_rule_matched` | eine Regel wurde auf eine Mail angewendet (nur echte Läufe, höchstens 25 pro Lauf) | `account`, `rule`, `rule_id`, `trigger`, `mailbox`, `uid`, `subject`, `from`, `move_to`, `delete`, `mark_seen`, `flag`, `forward_to` |
 | `friedafetch_mail_rated` | die KI hat eine Mail bewertet | `account`, `uid`, `subject`, `from`, `from_domain`, `category`, `importance`, `reason`, `mode`, `applied` |
 | `friedafetch_mail_important` | wie `rated`, ab der Wichtigkeits-Schwelle | wie bei `rated` |
 | `friedafetch_mail_package` | ein Paket hat seinen Status geändert (aus einer Versandmail oder dem Live-Status von DHL), oder eine Erinnerung (`reminder`: `pickup_due`, `late`) | `account`, `status`, `previous`, `kind` (`parcel`/`return`), `carrier`, `number`, `url`, `shop`, `order`, `eta`, `window`, `late`, `live`, `subject`, `updated`, `reminder` |

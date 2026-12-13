@@ -27,6 +27,11 @@ Frieda Postfach extends a Frieda account and inherits its security model
   errors are written to Frieda's change log and fire `friedafetch_action`.
 - **Rule tools are treated as mass actions:** creating or enabling a rule that deletes or moves, and a real run
   over the whole mailbox, follow Frieda's approvals ("approve deleting", mass threshold) and Frieda's injection lock.
+- **Forwarding rules cannot carry a mailbox off unnoticed:** an assistant can create or change a rule with
+  `forward_to` only with the user's approval (with approvals off, only a person in the panel can). Forwards go out
+  under Frieda's send rules (sending allowed, recipients policy, hourly quota), only for newly arriving mail, at
+  most 20 per run, and never for mail from a forward address, from the account itself or forwarded by Frieda before
+  (`X-Frieda-Forwarded`). Diagnostics redact the forward addresses.
 - **AI tools** of Frieda Postfach are registered through Frieda and follow its options and approvals; writing rule
   tools are hidden in read-only mode.
 - **Attachments** are only stored through Frieda's attachment store (allowed folder, safe file names, no path
@@ -114,6 +119,11 @@ Frieda Postfach erweitert ein Frieda-Konto und übernimmt dessen Sicherheitsmode
 - **Regel-Tools gelten als Massenaktionen:** Eine Regel anlegen oder einschalten, die löscht oder verschiebt, und ein
   echter Lauf über das ganze Postfach folgen Friedas Freigaben („Löschen freigeben“, Massenschwelle) und Friedas
   Injection-Sperre.
+- **Weiterleitungsregeln tragen kein Postfach unbemerkt fort:** Eine Regel mit `forward_to` kann ein Assistent nur
+  mit Freigabe anlegen oder ändern (sind Freigaben aus, nur ein Mensch im Panel). Weiterleitungen gehen unter Friedas
+  Sende-Regeln hinaus (Senden erlaubt, Empfänger-Richtlinie, Stundenkontingent), nur für neu eingehende Mails,
+  höchstens 20 pro Lauf, und nie für Mails von einer Weiterleitungsadresse, vom Konto selbst oder von Frieda schon
+  weitergeleitete (`X-Frieda-Forwarded`). Diagnosedaten schwärzen die Weiterleitungsadressen.
 - **KI-Tools** von Frieda Postfach werden über Frieda angemeldet und folgen deren Optionen und Freigaben; schreibende
   Regel-Tools sind im Nur-Lesen-Modus ausgeblendet.
 - **Anhänge** werden ausschließlich über Friedas Anhang-Ablage gespeichert (erlaubter Ordner, sichere Dateinamen,

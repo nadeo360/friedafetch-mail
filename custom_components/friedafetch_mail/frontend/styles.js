@@ -807,6 +807,7 @@ export const STYLE = `
 
   /* ---------------------------------------------------------------- B: the rule editor's sentence and preview, dragging rules */
   .rsentence { margin: 2px 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--secondary-background-color, #f0f0f0); font-size: 14px; line-height: 1.45; }
+  .editor .fwdnote { margin: -4px 0 4px; flex: 1; font-size: 12.5px; line-height: 1.4; }
   .rpreview:empty { display: none; }
   .rpreview { margin: 8px 0 14px; padding: 10px 12px; border: 1px dashed var(--divider-color, #d0d0d0); border-radius: 10px; }
   .rpreview h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 13px; font-weight: 600; --mdc-icon-size: 16px; }

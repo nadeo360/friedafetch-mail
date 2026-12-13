@@ -45,6 +45,9 @@ HISTORY_MAILS = 20  # handled messages remembered per run (subject, sender, rule
 # and they count against Frieda's hourly quota for mail changes; the rest follows in the next run.
 MAX_CHANGES_PER_RUN = 100
 MAX_DELETES_PER_RUN = 50
+MAX_FORWARDS_PER_RUN = 20  # forwarded messages per run; the rest waits for the next run
+MAX_FORWARD_TO = 5  # addresses a rule forwards to
+_ADDRESS = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$")
 LIMITED_TRIGGERS = ("auto", "push", "assistant")
 
 
@@ -240,6 +243,7 @@ class Actions:
     stop: bool = True
     save_attachments: bool = False
     attachments_folder: str | None = None
+    forward_to: list[str] = field(default_factory=list)
 
     def validate(self) -> None:
         if self.move_to is not None and not str(self.move_to).strip():
@@ -248,10 +252,24 @@ class Actions:
             raise RuleError("A rule cannot both move and delete a message")
         if self.attachments_folder is not None and len(str(self.attachments_folder)) > 120:
             raise RuleError("attachments_folder is too long (max 120 characters)")
+        if len(self.forward_to) > MAX_FORWARD_TO:
+            raise RuleError(f"A rule forwards to at most {MAX_FORWARD_TO} addresses")
+        for address in self.forward_to:
+            if not _ADDRESS.match(address):
+                raise RuleError(f"forward_to: '{address}' is not an e-mail address")
         if not any(
-            (self.move_to, self.mark_seen is not None, self.flag is not None, self.delete, self.save_attachments)
+            (
+                self.move_to,
+                self.mark_seen is not None,
+                self.flag is not None,
+                self.delete,
+                self.save_attachments,
+                self.forward_to,
+            )
         ):
-            raise RuleError("A rule needs at least one action (move_to, mark_seen, flag, delete or save_attachments)")
+            raise RuleError(
+                "A rule needs at least one action (move_to, mark_seen, flag, delete, save_attachments or forward_to)"
+            )
 
 
 @dataclass
@@ -308,6 +326,7 @@ class Rule:
             attachments_folder=(str(act["attachments_folder"]).strip() or None)
             if act.get("attachments_folder")
             else None,
+            forward_to=_addresses(act.get("forward_to")),
         )
         return cls(
             id=str(data.get("id") or uuid.uuid4().hex[:8]),
@@ -321,6 +340,18 @@ class Rule:
             hits=int(data.get("hits", 0) or 0),
             daily={str(k): int(v) for k, v in (data.get("daily") or {}).items() if isinstance(v, int | float)},
         )
+
+
+def _addresses(value: Any) -> list[str]:
+    """forward_to as a clean list (a single string or a comma separated one is taken too), without repeats."""
+    if isinstance(value, str):
+        value = value.replace(";", ",").split(",")
+    out: list[str] = []
+    for item in value or []:
+        address = str(item).strip()
+        if address and address.casefold() not in {a.casefold() for a in out}:
+            out.append(address)
+    return out
 
 
 class RuleEngine:
@@ -344,6 +375,9 @@ class RuleEngine:
         self._audit = audit
         # async (mailbox, uid, folder) -> list of stored files; None = attachments cannot be stored
         self.attachment_saver = attachment_saver
+        # async (mailbox, uid, addresses, note) -> result; None = this account cannot forward (sending is off)
+        self.forwarder: Any | None = None
+        self.own_addresses: set[str] = set()  # the account's own addresses: mail from them is never forwarded
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{CORE_DOMAIN}.rules.{entry_id}")
         self._rules: list[Rule] = []
         self._deleted: tuple[Rule, int] | None = None  # the last deleted rule and its place, for "Undo"
@@ -605,6 +639,7 @@ class RuleEngine:
                             "checked": report["checked"],
                             "matched": report["matched"],
                             "actions": len(report["actions"]),
+                            "forwarded": report.get("forwarded", 0),
                             "trigger": trigger,
                             "mails": _audit_mails(report["actions"]),
                         },
@@ -633,6 +668,7 @@ class RuleEngine:
                     "delete": bool(act.get("delete")),
                     "mark_seen": act.get("mark_seen"),
                     "flag": act.get("flag"),
+                    "forward_to": list(act.get("forward_to") or []),
                 },
             )
         async_dispatcher_send(self._hass, SIGNAL_UPDATED.format(self._entry_id))
@@ -841,6 +877,8 @@ class RuleEngine:
                 "move_to": None,
                 "delete": False,
                 "save": None,  # attachments folder ("" = default folder) or None
+                "forward": [],  # addresses, from all matching rules
+                "forward_rules": [],
             }
             for rule in rules:
                 if not rule.matches(summary):
@@ -877,6 +915,8 @@ class RuleEngine:
                         )
                     else:
                         decision["save"] = act.attachments_folder or ""
+                if act.forward_to:
+                    self._plan_forward(summary, rule, scope, decision, report)
                 if act.stop or act.move_to or act.delete:
                     break
             if decision["rules"]:
@@ -897,6 +937,7 @@ class RuleEngine:
                             "mark_seen": decision["seen"],
                             "flag": decision["flag"],
                             "save_attachments": decision["save"] is not None,
+                            "forward_to": list(decision["forward"]),
                         }
                     )
         if dry_run or not plan:
@@ -928,6 +969,10 @@ class RuleEngine:
                 report["errors"].append({"uid": uid, "error": f"Saving attachments failed: {err}"})
                 continue
             report.setdefault("saved_files", []).extend(f["path"] for f in stored if f.get("status") == "saved")
+        # forwards too: they read the message by its uid
+        for uid, d in plan.items():
+            if d["forward"]:
+                await self._forward(box, uid, d, report)
         deletes = [u for u, d in plan.items() if d["delete"]]
         if deletes:
             await self._safe(report, self._mail.async_delete(box, deletes))
@@ -937,6 +982,43 @@ class RuleEngine:
                 targets.setdefault(d["move_to"], []).append(uid)
         for target, group in targets.items():
             await self._safe(report, self._mail.async_move(box, group, target))
+
+    def _plan_forward(
+        self, summary: dict[str, Any], rule: Rule, scope: str, decision: dict[str, Any], report: dict[str, Any]
+    ) -> None:
+        """Add a rule's forward to a message's plan, unless it must not be forwarded (said in the report)."""
+        sender = {str(a.get("email") or "").casefold() for a in summary.get("from") or []}
+        targets = {a.casefold() for a in rule.actions.forward_to}
+        reason: tuple[str, str] | None = None
+        if self.forwarder is None:
+            reason = ("forward_unavailable", "sending e-mail is switched off for this account")
+        elif scope != "new":
+            # a run over the whole mailbox would send hundreds of old mails away
+            reason = ("forward_new_only", "messages are forwarded only when they arrive, not by runs over the mailbox")
+        elif sender & (targets | self.own_addresses):
+            # from a forward target or from oneself: two rules could pass a message back and forth
+            reason = ("forward_loop", "the message comes from a forward address or from this account")
+        if reason is not None:
+            report["skipped"].append({"uid": summary["uid"], "rule": rule.name, "code": reason[0], "reason": reason[1]})
+            return
+        for address in rule.actions.forward_to:
+            if address.casefold() not in {a.casefold() for a in decision["forward"]}:
+                decision["forward"].append(address)
+        decision["forward_rules"].append(rule.name)
+
+    async def _forward(self, box: str, uid: int, decision: dict[str, Any], report: dict[str, Any]) -> None:
+        names = ", ".join(decision["forward_rules"])
+        note = f"Forwarded by Frieda Postfach (rule: {names})."
+        try:
+            await self.forwarder(box, uid, list(decision["forward"]), note=note)  # type: ignore[misc]
+        except Exception as err:  # noqa: BLE001 - one message that cannot be forwarded must not stop the run
+            code = "forward_loop" if type(err).__name__ == "ForwardLoopError" else "forward_failed"
+            if code == "forward_loop":
+                report["skipped"].append({"uid": uid, "rule": names, "code": code, "reason": str(err)})
+            else:
+                report["errors"].append({"uid": uid, "error": f"Forwarding failed: {err}"})
+            return
+        report["forwarded"] = report.get("forwarded", 0) + 1
 
     def _current_validity(self, box: str) -> int | None:
         getter = getattr(self._mail, "uidvalidity", None)
@@ -968,16 +1050,19 @@ class RuleEngine:
             if limit and limited:
                 budget = min(budget, max(0, limit - guard.used(QUOTA_MAIL_MODIFY)))
         deletes_left = MAX_DELETES_PER_RUN if limited else len(plan)
+        forwards_left = MAX_FORWARDS_PER_RUN  # for every trigger: each one is a mail sent
         deferred: list[int] = []
         taken = 0
         for uid in sorted(plan):
             d = plan[uid]
-            if taken >= budget or (d["delete"] and deletes_left <= 0):
+            if taken >= budget or (d["delete"] and deletes_left <= 0) or (d.get("forward") and forwards_left <= 0):
                 deferred.append(uid)
                 continue
             taken += 1
             if d["delete"]:
                 deletes_left -= 1
+            if d.get("forward"):
+                forwards_left -= 1
         if deferred:
             for uid in deferred:
                 del plan[uid]
