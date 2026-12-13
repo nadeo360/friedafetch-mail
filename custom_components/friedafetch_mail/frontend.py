@@ -199,8 +199,10 @@ def _display_names(hass: HomeAssistant, entries: list[ConfigEntry]) -> dict[str,
     names: dict[str, str] = {}
     for entry in entries:
         link = entry.runtime_data
-        device = devices.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
-        given = (device.name_by_user if device else None) or str(link.clients.options.get("account_label") or "")
+        own = dr.async_entries_for_config_entry(devices, entry.entry_id)  # the account's one device
+        given = next((d.name_by_user for d in own if d.name_by_user), None) or str(
+            link.clients.options.get("account_label") or ""
+        )
         names[entry.entry_id] = given.strip() or str(getattr(link.clients, "provider_name", "") or link.label)
     for entry in entries:
         name = names[entry.entry_id]

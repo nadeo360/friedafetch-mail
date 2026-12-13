@@ -71,6 +71,16 @@ async def test_websocket_rule_lifecycle(hass: HomeAssistant, hass_ws_client) -> 
         account = msg["result"]["accounts"][0]
         assert msg["success"] and account["entry_id"] == entry.entry_id and account["label"] == "icloud"
         assert account["rules_total"] == 0 and account["rules_auto"] is True and account["rules_push"] is True
+        assert account["name"] == "iCloud" and account["provider"] == "icloud"  # no name given: the provider
+        from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+
+        devices = dr.async_get(hass)
+        device = dr.async_entries_for_config_entry(devices, entry.entry_id)[0]
+        devices.async_update_device(device.id, name_by_user="Erikas Postfach")
+        named = await hass_ws_client(hass)  # ids rise per connection
+        await named.send_json({"id": 1, "type": "friedafetch_mail/accounts"})
+        got = await named.receive_json()
+        assert got["result"]["accounts"][0]["name"] == "Erikas Postfach", got  # the name the user gave
 
         await ws.send_json({"id": 2, "type": "friedafetch_mail/mailboxes"})
         msg = await ws.receive_json()
