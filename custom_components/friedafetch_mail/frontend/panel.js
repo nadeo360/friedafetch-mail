@@ -2472,6 +2472,18 @@ class FriedaPostfachPanel extends HTMLElement {
       .join("");
     const a = s.accounts.find((x) => x.entry_id === s.entryId);
     const m = a ? this._mode(a, a.automation) : null;
+    if (W.accountBar && a) {
+      // Frieda's shared switcher (UI_API 6): the same look as in Frieda's panel
+      const icon = { "⚡": "lightning-bolt", "⏱": "timer-outline", "⏸": "pause-circle-outline", "⚠": "alert-outline", "🔒": "lock-outline" }[m.ic] || "";
+      const tone = m.cls === "warn" ? "warn" : m.ic === "⚡" ? "ok" : "";
+      const facts = [
+        { icon: "email-outline", text: a.apple_id || a.title },
+        { icon, text: m.title, tone },
+        { icon: "filter-outline", text: fmt(t.accountRules, a.rules_total, a.rules_enabled) },
+      ];
+      const list = s.accounts.map((x) => ({ id: x.entry_id, name: x.name || x.label, provider: x.provider }));
+      return W.accountBar(list, s.entryId, facts, t.accounts);
+    }
     const facts = a
       ? [a.apple_id || a.title, m ? `${m.ic} ${m.title}` : "", fmt(t.accountRules, a.rules_total, a.rules_enabled)].filter(Boolean)
       : [];

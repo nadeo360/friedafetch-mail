@@ -11,7 +11,6 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util.hass_dict import HassKey
@@ -193,22 +192,14 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
 
 
 def _display_names(hass: HomeAssistant, entries: list[ConfigEntry]) -> dict[str, str]:
-    """What the panel calls each account: the name the user gave its device, else its account label from the
-    options, else its provider ("Gmail"); the address is added only where two accounts would look alike."""
-    devices = dr.async_get(hass)
-    names: dict[str, str] = {}
-    for entry in entries:
-        link = entry.runtime_data
-        own = dr.async_entries_for_config_entry(devices, entry.entry_id)  # the account's one device
-        given = next((d.name_by_user for d in own if d.name_by_user), None) or str(
-            link.clients.options.get("account_label") or ""
-        )
-        names[entry.entry_id] = given.strip() or str(getattr(link.clients, "provider_name", "") or link.label)
-    for entry in entries:
-        name = names[entry.entry_id]
-        if sum(1 for n in names.values() if n == name) > 1:
-            names[entry.entry_id] = f"{name} · {entry.runtime_data.apple_id}"
-    return names
+    """What the panel calls each account: Frieda's name for it (the device name the user gave, the account label
+    or the provider), so both panels say the same."""
+    from custom_components.friedafetch.accounts import display_names  # noqa: PLC0415 - Frieda 3.0
+
+    cores = {e.entry_id: e.runtime_data.core_entry_id for e in entries}
+    core_entries = [c for c in (hass.config_entries.async_get_entry(i) for i in cores.values()) if c is not None]
+    names = display_names(hass, core_entries)
+    return {e: names.get(core, e) for e, core in cores.items()}
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/accounts"})
