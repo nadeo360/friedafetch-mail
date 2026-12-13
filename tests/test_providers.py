@@ -1,4 +1,4 @@
-"""Gmail in Frieda Postfach: its views (All Mail, Starred, Important) and its trash name."""
+"""Other providers in Frieda Postfach: Gmail's views and trash name, push after a refused password."""
 
 from typing import Any
 from unittest.mock import AsyncMock

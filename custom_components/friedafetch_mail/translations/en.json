@@ -167,7 +167,7 @@
       "fields": {
         "account": {
           "name": "Account",
-          "description": "Label or Apple ID of the account (default: all accounts)."
+          "description": "Label or address of the account (default: all accounts)."
         }
       }
     }
@@ -211,7 +211,7 @@
     },
     "health": {
       "title": "Frieda Postfach ({account}) has had a problem for an hour",
-      "description": "{problems}\n\npush: the IDLE connection is down; look: reading read/flagged fails; ai: the AI task answers with an error; pass_slow: a pass of new mail takes very long; throttled: iCloud asks to slow down, the background work pauses; for_you: looking at sent mail or newsletters fails. This goes away by itself once everything works again. Details: the attributes of the problem sensor and the diagnostics."
+      "description": "{problems}\n\npush: the IDLE connection is down; look: reading read/flagged fails; ai: the AI task answers with an error; pass_slow: a pass of new mail takes very long; throttled: the provider asks to slow down, the background work pauses; for_you: looking at sent mail or newsletters fails. This goes away by itself once everything works again. Details: the attributes of the problem sensor and the diagnostics."
     },
     "files_changed": {
       "title": "Files of Frieda Postfach differ from release {version}",
