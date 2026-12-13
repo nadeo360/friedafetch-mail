@@ -33,6 +33,8 @@ async def test_diagnostics_without_mail_content(
             "vip_senders": "chefin@firma.example",
             "vip_groups": ["Familie Windeck"],
             "events_calendar": "calendar.therapie",
+            "dhl_api_key": "beispiel-dhl-schluessel-123",
+            "parcel_person": "person.anna_beispiel",
         },
     )
     await hass.async_block_till_done()
@@ -54,6 +56,8 @@ async def test_diagnostics_without_mail_content(
         "chefin@firma.example",
         "Familie Windeck",
         "therapie",
+        "beispiel-dhl-schluessel-123",  # the DHL key (HACS review)
+        "anna_beispiel",
     ):
         assert secret not in text, secret
     assert diag["versions"]["frieda_postfach"] and diag["versions"]["frieda"]

@@ -2,7 +2,7 @@
 
 Left out: subjects, senders, names, Message-IDs, the values of rule conditions, the folders rules use (a folder
 name may say more than it should), the kill-switch lists, the important senders and contact groups, the calendar for
-proposals, the notify service (it often carries a person's name) and the Apple ID. Error lists are counted, since a message may quote a mail.
+proposals, the notify service and the person for parcels (both often carry a name), the DHL API key and the Apple ID. Error lists are counted, since a message may quote a mail.
 Kept: versions, options, the rules' structure, automation and push, run summaries, the AI status and counts.
 """
 
@@ -18,8 +18,10 @@ from homeassistant.loader import async_get_integration
 from .const import (
     CONF_AI_BLOCK_TERMS,
     CONF_AI_EXCLUDE,
+    CONF_DHL_API_KEY,
     CONF_DIGEST_NOTIFY,
     CONF_EVENTS_CALENDAR,
+    CONF_PARCEL_PERSON,
     CONF_VIP_GROUPS,
     CONF_VIP_SENDERS,
     CORE_DOMAIN,
@@ -34,6 +36,8 @@ TO_REDACT = {
     CONF_VIP_SENDERS,
     CONF_VIP_GROUPS,
     CONF_EVENTS_CALENDAR,
+    CONF_DHL_API_KEY,  # a working key of the user's own DHL developer account
+    CONF_PARCEL_PERSON,  # person.<name>
 }
 FOLDER_KEYS = ("move_to", "attachments_folder")  # rule actions that name a folder
 RUN_KEYS = ("started", "finished", "trigger", "scope", "checked", "matched", "actions", "idle", "runs")
