@@ -15,8 +15,9 @@
 # Frieda Postfach – inbox automation for Frieda
 
 **Frieda Postfach** (technical name `friedafetch_mail`) is the companion integration to
-[**Frieda**](https://github.com/nadeo360/friedafetch), the MCP connector for iCloud. Frieda gives AI assistants
-controlled access to your iCloud calendars, contacts, mail and notes and only acts when it is asked to.
+[**Frieda**](https://github.com/nadeo360/friedafetch), the MCP connector for iCloud and many other mail providers (Gmail,
+Telekom, GMX, WEB.DE, Posteo, mailbox.org or any IMAP server). Frieda gives AI assistants controlled access to your
+mail, calendars, contacts and notes and only acts when it is asked to.
 Frieda Postfach is the part that **acts on its own**:
 
 - **Inbox rules** with conditions and actions, applied to new mail – within seconds via **push** (IMAP IDLE) or on a
@@ -38,8 +39,10 @@ no file writes unless you install Frieda Postfach.
 ## Requirements
 
 - Home Assistant 2026.10 or newer
-- **Frieda 2.0.23 or newer, on Home Assistant 2026.11 and later 2.0.25 or newer** (`friedafetch`; with older versions a repair asks for the update), set up with at least one iCloud account. Frieda Postfach uses that
-  account's connection; it never asks for your Apple ID or password itself.
+- **Frieda 3.0 or newer** (`friedafetch`; with older versions a repair asks for the update), set up with at least one
+  account at any provider Frieda supports. Frieda Postfach uses that account's connection (its servers, TLS and
+  password); it never asks for a login or password itself. Accounts in Frieda that have no Frieda Postfach yet show
+  up in the panel's account switcher with *Set up*, which opens Home Assistant's dialog for adding it.
 
 ## Installation
 
@@ -121,7 +124,7 @@ mail on the right (on phones the mail opens in a sheet over the list that you sw
   or flag a mail on the iPhone and the activity shows it. A mail that leaves its folder (archived on the iPhone,
   moved by a rule or the AI, deleted) is found again by its Message-ID and followed there. Push notices changes in
   the inbox within seconds; every 10 minutes Frieda looks at all folders with tracked mails. Where the IMAP server
-  supports CONDSTORE (RFC 7162) – iCloud does – Frieda only asks whether anything changed in a folder and which
+  supports CONDSTORE (RFC 7162) – iCloud and most providers do – Frieda only asks whether anything changed in a folder and which
   flags changed since the last look; without it the flags of the newest 500 mails are read with one request per
   folder.
 - **Views:** all mails, by result (AI, rule, kill switch, no action) and by the folder Frieda put them in. That is
@@ -332,15 +335,15 @@ attribute `problems` – each with its kind, since when and a detail:
 
 | Kind | When |
 |---|---|
-| `push` | push has not been listening for more than 15 minutes (reconnects during a router or iCloud restart are fine) |
+| `push` | push has not been listening for more than 15 minutes (reconnects during a router or server restart are fine) |
 | `look` | the read/flagged look failed |
 | `ai` | AI sorting is on and its last rating failed (AI task not reachable, timeout) |
 | `pass_slow` | a pass of new mail has been running for more than 10 minutes |
-| `throttled` | iCloud asked to slow down; the attribute `throttle` shows until when the background work pauses |
+| `throttled` | the provider asked to slow down; the attribute `throttle` shows until when the background work pauses |
 | `for_you` | the last *For you* refresh failed |
 
 A problem that lasts an hour also shows up under *Settings → Repairs*, with the account and the reasons; the repair
-goes away by itself once everything works again. When iCloud answers with `[THROTTLED]`, `[LIMIT]` or “too many
+goes away by itself once everything works again. When the provider answers with `[THROTTLED]`, `[LIMIT]` or “too many
 connections”, the timer, the push passes and the look pause for 5 minutes (doubled with every further throttled
 answer, up to an hour) instead of logging in again at once; mail that arrived meanwhile is picked up by the next pass.
 
@@ -478,7 +481,7 @@ Moving an AI-sorted mail into the folder of another category teaches the AI too:
 
 | Option (For you) | Effect |
 |------------------|--------|
-| Important senders: contact groups | groups of your iCloud contacts, or *All contacts* |
+| Important senders: contact groups | groups of the account's contacts (where the provider has contacts), or *All contacts* |
 | Important senders: addresses and domains | one per line |
 | Announce their mail right away | with the notification service of the daily overview (default: on) |
 | Propose calendar entries from e-mails | the AI names dates it reads (default: on; needs AI sorting) |
@@ -543,14 +546,16 @@ the release and checks the zip.
 
 This integration was developed with substantial help from an AI coding assistant (Anthropic's Claude), working from
 the maintainer's requirements and decisions. Every change is covered by the automated test suite and the security
-checks, and releases are tested by the maintainer against a real iCloud account. Please report bugs and ideas via
+checks, and releases are tested by the maintainer against a real iCloud account, since 1.1 also against real Gmail and
+Telekom accounts. Please report bugs and ideas via
 GitHub issues – they are read by a human.
 
 ## Legal notices
 
-Apple and iCloud are trademarks of Apple Inc.; Home Assistant is a trademark of the Open Home Foundation. **This is an
-independent community project and is not affiliated with, endorsed or supported by Apple, the Open Home Foundation,
-Nabu Casa, Anthropic or HACS.** Using iCloud is subject to Apple's iCloud terms. The software comes without warranty
+Apple and iCloud are trademarks of Apple Inc.; Gmail is a trademark of Google LLC; Telekom is a trademark of Deutsche
+Telekom AG; GMX and WEB.DE are trademarks of 1&1 Mail & Media GmbH; Home Assistant is a trademark of the Open Home Foundation. **This is an
+independent community project and is not affiliated with, endorsed or supported by Apple, Google, Deutsche Telekom, 1&1, the
+Open Home Foundation, Nabu Casa, Anthropic or HACS.** Using your mail account is subject to your provider's terms. The software comes without warranty
 and changes your mailbox on your behalf. Details: [NOTICE.md](https://github.com/nadeo360/friedafetch-mail/blob/main/NOTICE.md).
 
 ## License

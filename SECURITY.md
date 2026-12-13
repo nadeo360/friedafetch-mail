@@ -16,8 +16,9 @@ Only the latest release is supported, together with the latest release of Frieda
 Frieda Postfach extends a Frieda account and inherits its security model
 ([Frieda's SECURITY.md](https://github.com/nadeo360/friedafetch/blob/main/SECURITY.md)):
 
-- **No own credentials or endpoints.** It reuses the connection of the Frieda account; the Apple ID and the
-  app-specific password stay in Frieda's config entry. The push connection is a second IMAP session that selects the
+- **No own credentials or endpoints.** It reuses the connection of the Frieda account; login, password and
+  servers stay in Frieda's config entry. Push connects only to the account's own IMAP server, always with TLS, and
+  stops logging in as soon as the server refuses the password (Frieda then asks for it again). The push connection is a second IMAP session that selects the
   inbox and only waits for new-mail notifications.
 - **Frieda's guard rails apply** to every rule run: quotas, protected and hidden mailboxes, "Allow deleting", and
   the read-only mode (no automatic runs, only dry runs). Unattended runs (timer, push) and runs requested by an AI
@@ -100,8 +101,9 @@ Unterstützt wird nur das jeweils neueste Release, zusammen mit dem neuesten Rel
 Frieda Postfach erweitert ein Frieda-Konto und übernimmt dessen Sicherheitsmodell
 ([SECURITY.md von Frieda](https://github.com/nadeo360/friedafetch/blob/main/SECURITY.md)):
 
-- **Keine eigenen Zugangsdaten oder Endpunkte.** Es nutzt die Verbindung des Frieda-Kontos; Apple-ID und App-Passwort
-  bleiben im Config-Entry von Frieda. Die Push-Verbindung ist eine zweite IMAP-Sitzung, die den Posteingang auswählt
+- **Keine eigenen Zugangsdaten oder Endpunkte.** Es nutzt die Verbindung des Frieda-Kontos; Login, Passwort und Server
+  bleiben im Config-Entry von Frieda. Push verbindet sich nur mit dem IMAP-Server des Kontos, immer mit TLS, und meldet
+  sich nicht mehr an, sobald der Server das Passwort ablehnt (Frieda fragt es dann neu ab). Die Push-Verbindung ist eine zweite IMAP-Sitzung, die den Posteingang auswählt
   und nur auf Neueingangs-Meldungen wartet.
 - **Friedas Leitplanken gelten** für jeden Regellauf: Kontingente, geschützte und verborgene Postfächer, „Löschen
   erlauben“ und der Nur-Lesen-Modus (keine automatischen Läufe, nur Probeläufe). Unbeaufsichtigte Läufe (Takt, Push)

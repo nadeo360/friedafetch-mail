@@ -15,8 +15,9 @@
 # Frieda Postfach – Posteingangs-Automatik für Frieda
 
 **Frieda Postfach** (technischer Name `friedafetch_mail`) ist die Begleit-Integration zu
-[**Frieda**](https://github.com/nadeo360/friedafetch), dem MCP-Connector für iCloud. Frieda gibt KI-Assistenten
-kontrollierten Zugriff auf Kalender, Kontakte, Mails und Notizen in iCloud und handelt nur, wenn sie gefragt wird.
+[**Frieda**](https://github.com/nadeo360/friedafetch), dem MCP-Connector für iCloud und viele weitere Mail-Anbieter
+(Gmail, Telekom, GMX, WEB.DE, Posteo, mailbox.org oder jeder IMAP-Server). Frieda gibt KI-Assistenten kontrollierten
+Zugriff auf Mails, Kalender, Kontakte und Notizen und handelt nur, wenn sie gefragt wird.
 Frieda Postfach ist der Teil, der **selbstständig handelt**:
 
 - **Posteingangsregeln** mit Bedingungen und Aktionen, angewendet auf neue Mails – per **Push** (IMAP IDLE) innerhalb
@@ -38,8 +39,10 @@ Aufgaben und ohne Dateizugriffe – solange Frieda Postfach nicht installiert is
 ## Voraussetzungen
 
 - Home Assistant 2026.10 oder neuer
-- **Frieda 2.0.23 oder neuer, ab Home Assistant 2026.11 Frieda 2.0.25 oder neuer** (`friedafetch`; bei älteren Versionen bittet eine Reparatur ums Update) mit mindestens einem eingerichteten iCloud-Konto. Frieda Postfach nutzt
-  dessen Verbindung und fragt selbst nie nach Apple-ID oder Passwort.
+- **Frieda 3.0 oder neuer** (`friedafetch`; bei älteren Versionen bittet eine Reparatur ums Update) mit mindestens
+  einem Konto bei einem Anbieter, den Frieda kennt. Frieda Postfach nutzt dessen Verbindung (Server, TLS und Passwort)
+  und fragt selbst nie nach Login oder Passwort. Konten in Frieda ohne Frieda Postfach erscheinen in der Kontoauswahl
+  des Panels mit *Einrichten*; das öffnet den Dialog von Home Assistant zum Hinzufügen.
 
 ## Installation
 
@@ -126,7 +129,7 @@ die gewählte Mail (auf dem Handy öffnet sich die Mail in einem Blatt über der
   Ordner (am iPhone archiviert, von einer Regel oder der KI verschoben, gelöscht), findet Frieda sie über ihre
   Message-ID wieder und verfolgt sie dort weiter. Änderungen im Posteingang sieht Frieda mit Push binnen Sekunden;
   alle 10 Minuten schaut sie in alle Ordner mit verfolgten Mails. Unterstützt der IMAP-Server CONDSTORE (RFC 7162) –
-  iCloud tut das –, fragt Frieda nur, ob sich in einem Ordner etwas geändert hat und welche Markierungen seit dem
+  iCloud und die meisten Anbieter tun das –, fragt Frieda nur, ob sich in einem Ordner etwas geändert hat und welche Markierungen seit dem
   letzten Blick anders sind; ohne CONDSTORE liest sie die Markierungen der neuesten 500 Mails mit einer Anfrage je
   Ordner.
 - **Ansichten:** alle Mails, nach Ergebnis (KI, Regel, Killswitch, keine Aktion) und nach dem Ordner, in den Frieda
@@ -355,15 +358,15 @@ Attribut `problems` – jeweils Art, seit wann und ein Detail:
 
 | Art | Wann |
 |---|---|
-| `push` | Push lauscht seit mehr als 15 Minuten nicht (Neuverbindungen beim Neustart von Router oder iCloud sind in Ordnung) |
+| `push` | Push lauscht seit mehr als 15 Minuten nicht (Neuverbindungen beim Neustart von Router oder Server sind in Ordnung) |
 | `look` | der Blick auf gelesen/markiert ist fehlgeschlagen |
 | `ai` | die KI-Sortierung ist an und ihre letzte Bewertung schlug fehl (KI-Aufgabe nicht erreichbar, Zeitüberschreitung) |
 | `pass_slow` | ein Durchlauf neuer Mails läuft seit mehr als 10 Minuten |
-| `throttled` | iCloud bittet ums Bremsen; das Attribut `throttle` zeigt, bis wann die Hintergrundarbeit pausiert |
+| `throttled` | der Anbieter bittet ums Bremsen; das Attribut `throttle` zeigt, bis wann die Hintergrundarbeit pausiert |
 | `for_you` | die letzte Aktualisierung von *Für dich* schlug fehl |
 
 Ein Problem, das eine Stunde anhält, erscheint auch unter *Einstellungen → Reparaturen*, mit Konto und Gründen; die
-Reparatur verschwindet von selbst, sobald wieder alles funktioniert. Antwortet iCloud mit `[THROTTLED]`, `[LIMIT]` oder
+Reparatur verschwindet von selbst, sobald wieder alles funktioniert. Antwortet der Anbieter mit `[THROTTLED]`, `[LIMIT]` oder
 „too many connections“, pausieren Timer, Push-Durchläufe und Blick 5 Minuten (mit jeder weiteren gedrosselten Antwort
 verdoppelt, bis zu einer Stunde), statt sich sofort neu anzumelden; was in der Zwischenzeit kam, holt der nächste
 Durchlauf ab.
@@ -516,7 +519,7 @@ Korrektur im Panel.
 
 | Option (Für dich) | Wirkung |
 |-------------------|---------|
-| Wichtige Absender: Kontaktgruppen | Gruppen deiner iCloud-Kontakte, oder *Alle Kontakte* |
+| Wichtige Absender: Kontaktgruppen | Gruppen der Kontakte des Kontos (wo der Anbieter Kontakte hat), oder *Alle Kontakte* |
 | Wichtige Absender: Adressen und Domains | eine pro Zeile |
 | Ihre Mails sofort melden | mit dem Benachrichtigungsdienst des Tagesüberblicks (Standard: an) |
 | Kalendereinträge aus Mails vorschlagen | die KI nennt Daten, die sie liest (Standard: an; braucht die KI-Sortierung) |
@@ -584,13 +587,14 @@ der gepushte Commit ist, wartet erneut auf die CI, legt das Release an und prüf
 Diese Integration wurde mit erheblicher Unterstützung eines KI-Programmierassistenten (Claude von Anthropic)
 entwickelt, auf Grundlage der Anforderungen und Entscheidungen des Maintainers. Jede Änderung ist durch die
 automatisierten Tests und Sicherheitsprüfungen abgedeckt, und Releases testet der Maintainer gegen ein echtes
-iCloud-Konto. Fehler und Ideen bitte als GitHub-Issue melden – sie werden von einem Menschen gelesen.
+iCloud-Konto, seit 1.1 auch gegen echte Gmail- und Telekom-Konten. Fehler und Ideen bitte als GitHub-Issue melden – sie werden von einem Menschen gelesen.
 
 ## Rechtliche Hinweise
 
-Apple und iCloud sind Marken der Apple Inc.; Home Assistant ist eine Marke der Open Home Foundation. **Dies ist ein
-unabhängiges Community-Projekt und steht in keiner Verbindung zu Apple, der Open Home Foundation, Nabu Casa, Anthropic
-oder HACS.** Die Nutzung von iCloud unterliegt den iCloud-Bedingungen von Apple. Die Software kommt ohne Gewähr und
+Apple und iCloud sind Marken der Apple Inc.; Gmail ist eine Marke der Google LLC; Telekom ist eine Marke der
+Deutschen Telekom AG; GMX und WEB.DE sind Marken der 1&1 Mail & Media GmbH; Home Assistant ist eine Marke der Open Home Foundation. **Dies ist ein
+unabhängiges Community-Projekt und steht in keiner Verbindung zu Apple, Google, der Deutschen Telekom, 1&1, der Open Home
+Foundation, Nabu Casa, Anthropic oder HACS.** Die Nutzung deines Mail-Kontos unterliegt den Bedingungen deines Anbieters. Die Software kommt ohne Gewähr und
 verändert dein Postfach in deinem Auftrag. Details: [NOTICE.md](https://github.com/nadeo360/friedafetch-mail/blob/main/NOTICE.md).
 
 ## Lizenz
