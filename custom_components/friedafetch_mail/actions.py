@@ -27,14 +27,14 @@ ACTIONS = ("seen", "unseen", "flag", "unflag", "archive", "inbox", "trash", "ret
 OPPOSITE = {"seen": "unseen", "unseen": "seen", "flag": "unflag", "unflag": "flag"}
 MAX_MAILS = 100  # per action
 AUDIT_TOOL = {
-    "seen": "icloud_mark_mail",
-    "unseen": "icloud_mark_mail",
-    "flag": "icloud_mark_mail",
-    "unflag": "icloud_mark_mail",
-    "archive": "icloud_move_mail",
-    "inbox": "icloud_move_mail",
-    "trash": "icloud_delete_mail",
-    "return": "icloud_move_mail",
+    "seen": "mail_mark",
+    "unseen": "mail_mark",
+    "flag": "mail_mark",
+    "unflag": "mail_mark",
+    "archive": "mail_move",
+    "inbox": "mail_move",
+    "trash": "mail_delete",
+    "return": "mail_move",
 }
 
 

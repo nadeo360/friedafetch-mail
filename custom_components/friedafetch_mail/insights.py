@@ -747,7 +747,7 @@ class Insights:
         if log is not None:
             try:
                 await log.async_record(
-                    tool="icloud_create_event",
+                    tool="calendar_create_event",
                     action="write",
                     params={"calendar": cal["name"], "summary": name},
                     result="ok",
@@ -1007,7 +1007,7 @@ class Insights:
     async def async_unsubscribe(
         self, sender: str, *, read_only: bool, allow_send: bool, done: bool = False
     ) -> dict[str, Any]:
-        """Unsubscribe from a newsletter with the newest mail of its sender (as Frieda's icloud_unsubscribe).
+        """Unsubscribe from a newsletter with the newest mail of its sender (as Frieda's mail_unsubscribe).
 
         done: the user unsubscribed on the newsletter's page (the "manual" way): only note it.
         """
@@ -1060,7 +1060,7 @@ class Insights:
         if audit is not None:
             try:
                 await audit.async_record(
-                    tool="icloud_unsubscribe",
+                    tool="mail_unsubscribe",
                     action="write",
                     params={"sender": sub["sender"], "method": result.get("method")},
                     result="ok",

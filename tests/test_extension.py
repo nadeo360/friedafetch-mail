@@ -16,7 +16,7 @@ from custom_components.friedafetch_mail.rules import RuleEngine
 
 from .conftest import setup_core, setup_postfach
 
-RULE_TOOLS = {"icloud_list_rules", "icloud_create_rule", "icloud_update_rule", "icloud_delete_rule", "icloud_run_rules"}
+RULE_TOOLS = {"mail_list_rules", "mail_create_rule", "mail_update_rule", "mail_delete_rule", "mail_run_rules"}
 
 
 async def _tool_names(hass: HomeAssistant) -> set[str]:
@@ -75,7 +75,7 @@ async def test_tools_registered_and_removed(hass: HomeAssistant) -> None:
     assert not RULE_TOOLS & await _tool_names(hass)
     entry = await setup_postfach(hass, core)
     names = await _tool_names(hass)
-    assert RULE_TOOLS <= names and "icloud_daily_overview" in names
+    assert RULE_TOOLS <= names and "mail_daily_overview" in names
     assert core.runtime_data.extensions["mail"] is entry.runtime_data.extension
 
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -88,7 +88,7 @@ async def test_read_only_account_hides_writing_rule_tools(hass: HomeAssistant) -
     core = await setup_core(hass, read_only=True)
     entry = await setup_postfach(hass, core)
     names = await _tool_names(hass)
-    assert "icloud_list_rules" in names and "icloud_create_rule" not in names
+    assert "mail_list_rules" in names and "mail_create_rule" not in names
     assert entry.runtime_data.rules.automation_status()["enabled"] is False  # nothing runs on read-only accounts
 
 
@@ -155,7 +155,7 @@ async def test_push_watcher_and_mailbox_stats_coverage(hass: HomeAssistant) -> N
         patch("custom_components.friedafetch.mail.ICloudMail.async_search_uids", AsyncMock(return_value=[1])),
         patch("custom_components.friedafetch.mail.ICloudMail.async_summaries", AsyncMock(return_value=summaries)),
     ):
-        result = await api.async_call_tool(llm.ToolInput(tool_name="icloud_mailbox_stats", tool_args={}))
+        result = await api.async_call_tool(llm.ToolInput(tool_name="mail_stats", tool_args={}))
     assert result.data["top_senders"][0]["covered_by"] == "Shop"
     assert result.data["rule_suggestions"] == []
 

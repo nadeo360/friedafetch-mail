@@ -561,9 +561,9 @@ async def test_for_you_as_tools(hass: HomeAssistant) -> None:
     )
     ctx = llm.LLMContext(platform="test", context=Context(), language="de", assistant=None, device_id=None)
     api = await llm.async_get_api(hass, LLM_API_ID, ctx)
-    assert {"icloud_mail_for_you", "icloud_add_proposed_event"} <= {t.name for t in api.tools}
+    assert {"mail_for_you", "calendar_add_proposed_event"} <= {t.name for t in api.tools}
 
-    result = await api.async_call_tool(llm.ToolInput(tool_name="icloud_mail_for_you", tool_args={}))
+    result = await api.async_call_tool(llm.ToolInput(tool_name="mail_for_you", tool_args={}))
     data = result.data if hasattr(result, "data") else result
     assert [m["from"] for m in data["important_unread"]] == ["Oma"]  # the newsletter is not important
     assert data["important_unread"][0]["important_sender"] is True
@@ -582,7 +582,7 @@ async def test_for_you_as_tools(hass: HomeAssistant) -> None:
     ):
         result = await api.async_call_tool(
             llm.ToolInput(
-                tool_name="icloud_add_proposed_event",
+                tool_name="calendar_add_proposed_event",
                 tool_args={"proposal_id": proposal["id"], "calendar": "Zuhause", "title": "Kaffee"},
             )
         )
@@ -590,7 +590,7 @@ async def test_for_you_as_tools(hass: HomeAssistant) -> None:
     assert data["status"] == "added" and data["calendar"] == "Zuhause" and data["title"] == "Kaffee"
     assert create.await_args.args[1] == "Kaffee"
     logged = [e.get("tool") for e in core.runtime_data.audit.entries()]
-    assert logged.count("icloud_add_proposed_event") == 1 and "icloud_create_event" not in logged  # one entry
+    assert logged.count("calendar_add_proposed_event") == 1 and "calendar_create_event" not in logged  # one entry
 
 
 async def test_the_calendar_tool_is_not_offered_read_only(hass: HomeAssistant) -> None:
@@ -603,4 +603,4 @@ async def test_the_calendar_tool_is_not_offered_read_only(hass: HomeAssistant) -
     await setup_postfach(hass, core, rules_auto=False)
     ctx = llm.LLMContext(platform="test", context=Context(), language="de", assistant=None, device_id=None)
     names = {t.name for t in (await llm.async_get_api(hass, LLM_API_ID, ctx)).tools}
-    assert "icloud_mail_for_you" in names and "icloud_add_proposed_event" not in names
+    assert "mail_for_you" in names and "calendar_add_proposed_event" not in names

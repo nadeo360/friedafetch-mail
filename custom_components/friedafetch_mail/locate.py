@@ -25,8 +25,11 @@ async def async_locate(mail: Any, guard: Any | None, message_id: str, hints: lis
         boxes = await mail.async_mailboxes(force=True) if fresh else await mail.async_mailboxes()
         trash = next((b["name"] for b in boxes if b.get("special_use") == "trash"), None)
         wanted = [trash if h == TRASH else h for h in hints or [] if h]
-        names = [b["name"] for b in boxes if b["name"] != trash]
-        order = [*wanted, "INBOX", *names, *([trash] if trash else [])]
+        names = [b["name"] for b in boxes if b["name"] != trash and not b.get("virtual")]
+        # Gmail's views (All Mail, Starred, Important) show the mails of the labels again: asked last, so a mail
+        # is found in its label; only archived mails are in "All Mail" alone
+        views = [b["name"] for b in boxes if b.get("virtual") and b["name"] != trash]
+        order = [*wanted, "INBOX", *names, *views, *([trash] if trash else [])]
         for name in [n for n in dict.fromkeys(order) if n and n not in searched]:
             searched.add(name)
             if guard is not None:

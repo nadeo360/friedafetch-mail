@@ -59,6 +59,7 @@ def no_network() -> Generator[None]:
 def core_entry(**options) -> MockConfigEntry:
     return MockConfigEntry(
         domain="friedafetch",
+        minor_version=2,  # Frieda 3.0: tool names by area
         title=APPLE_ID,
         unique_id=APPLE_ID,
         data={"apple_id": APPLE_ID, "app_password": APP_PASSWORD},

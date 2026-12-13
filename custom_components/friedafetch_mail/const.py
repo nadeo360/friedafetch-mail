@@ -66,8 +66,8 @@ MAX_EVENTS_PER_RUN = 25  # a large run must not flood the event bus
 DEFAULT_IMPORTANT_FROM = 4  # threshold for "important" when no notification threshold is set
 SIGNAL_UPDATED = "friedafetch_mail_updated_{}"  # dispatcher signal per Frieda account: rules/AI state changed
 
-# Frieda that Frieda Postfach needs for everything (the tabs of Frieda UI 5, the IMAP fixes of 2.0.23); older ones get a repair
-MIN_FRIEDA_VERSION = "2.0.23"
+# Frieda that Frieda Postfach needs for everything (providers besides iCloud and the tool names of 3.0); older ones get a repair
+MIN_FRIEDA_VERSION = "3.0.0"
 
 # For you (insights.py): important senders, appointments from mails, waiting for a reply, the weekly review
 CONF_VIP_GROUPS = "vip_groups"  # contact groups whose members are important senders ("*" = every contact)

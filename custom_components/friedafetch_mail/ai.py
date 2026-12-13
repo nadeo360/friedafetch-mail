@@ -796,7 +796,11 @@ class AiSorter:
         boxes += [str(a)[6:] for a in item.get("applied") or [] if str(a).startswith("moved:")]
         boxes += [c["move_to"] for c in self.categories if c.get("move_to")]
         try:
-            boxes += [m["name"] for m in await self._mail.async_mailboxes() if m.get("special_use") != "trash"]
+            listed = [m for m in await self._mail.async_mailboxes() if m.get("special_use") != "trash"]
+            # Gmail's views (All Mail, Starred, Important) last: they hold the mails of the labels again
+            boxes += [m["name"] for m in listed if not m.get("virtual")] + [
+                m["name"] for m in listed if m.get("virtual")
+            ]
         except MailError:
             pass
         guard = getattr(self._clients, "guard", None)

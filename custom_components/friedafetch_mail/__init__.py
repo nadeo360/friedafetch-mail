@@ -156,10 +156,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
         DEFAULT_ENABLE_CALENDAR,
         DEFAULT_ENABLE_MAIL,
         DEFAULT_READ_ONLY,
-        IMAP_HOST,
-        IMAP_PORT,
         REQUEST_TIMEOUT,
     )
+
+    try:  # Frieda 3.0 knows other providers than iCloud
+        from custom_components.friedafetch.providers import provider_of  # noqa: PLC0415
+    except ImportError:  # older Frieda: iCloud only (the repair asks for the update)
+        provider_of = None
     from custom_components.friedafetch.util import clamp  # noqa: PLC0415
 
     from .activity import ActivityLog  # noqa: PLC0415
@@ -219,7 +222,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
         activity=activity,
     )
     entry.runtime_data = link
-    throttle = link.throttle = Throttle()  # iCloud asked to slow down: the background work pauses
+    throttle = link.throttle = Throttle()  # the provider asked to slow down: the background work pauses
     rules.account = link.label
     from .mailstate import MailState  # noqa: PLC0415
 
@@ -550,11 +553,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
                 if state is not None and not throttle.active():
                     await _look()
 
+            if provider_of is not None:
+                host, port = provider_of(core.data).imap_host, provider_of(core.data).imap_port
+            else:
+                from custom_components.friedafetch.const import IMAP_HOST, IMAP_PORT  # noqa: PLC0415
+
+                host, port = IMAP_HOST, IMAP_PORT
             watcher = MailWatcher(
                 username=core.data[CONF_APPLE_ID],
                 password=core.data[CONF_APP_PASSWORD],
-                host=IMAP_HOST,
-                port=IMAP_PORT,
+                host=host,
+                port=port,
+                login_refused=lambda: bool(getattr(clients.mail, "auth_failed", False)),
+                on_refused=getattr(clients.mail, "mark_login_refused", None),
                 on_new_mail=_on_new_mail,
                 on_change=_on_change,
                 ssl_context=client_context(),

@@ -58,24 +58,24 @@ async def test_rule_tools_need_approval(hass: HomeAssistant) -> None:
     rules = entry.runtime_data.rules
     api = await _api(hass)
 
-    parked = await api.async_call_tool(llm.ToolInput(tool_name="icloud_create_rule", tool_args=dict(DELETE_RULE)))
+    parked = await api.async_call_tool(llm.ToolInput(tool_name="mail_create_rule", tool_args=dict(DELETE_RULE)))
     assert parked.data["code"] == "approval_required"
     assert await rules.async_list() == []  # nothing created before approval
 
-    ok = await api.async_call_tool(llm.ToolInput(tool_name="icloud_create_rule", tool_args=dict(FLAG_RULE)))
+    ok = await api.async_call_tool(llm.ToolInput(tool_name="mail_create_rule", tool_args=dict(FLAG_RULE)))
     assert ok.error is False and ok.data["name"] == "Chef markieren"
 
     # a disabled deleting rule is harmless; switching it on needs approval
     off = await api.async_call_tool(
-        llm.ToolInput(tool_name="icloud_create_rule", tool_args={**DELETE_RULE, "enabled": False})
+        llm.ToolInput(tool_name="mail_create_rule", tool_args={**DELETE_RULE, "enabled": False})
     )
     assert off.error is False and off.data["enabled"] is False
     enable = await api.async_call_tool(
-        llm.ToolInput(tool_name="icloud_update_rule", tool_args={"rule_id": off.data["id"], "enabled": True})
+        llm.ToolInput(tool_name="mail_update_rule", tool_args={"rule_id": off.data["id"], "enabled": True})
     )
     assert enable.data["code"] == "approval_required"
     rename = await api.async_call_tool(
-        llm.ToolInput(tool_name="icloud_update_rule", tool_args={"rule_id": off.data["id"], "name": "Spam (aus)"})
+        llm.ToolInput(tool_name="mail_update_rule", tool_args={"rule_id": off.data["id"], "name": "Spam (aus)"})
     )
     assert rename.error is False  # still disabled -> no approval
 
@@ -86,11 +86,11 @@ async def test_rule_tools_need_approval(hass: HomeAssistant) -> None:
         patch(f"{MAIL}.async_summaries", AsyncMock(return_value=[_spam(1), _spam(2)])),
         patch(f"{MAIL}.async_delete", AsyncMock()) as delete,
     ):
-        whole = await api.async_call_tool(llm.ToolInput(tool_name="icloud_run_rules", tool_args={"scope": "all"}))
+        whole = await api.async_call_tool(llm.ToolInput(tool_name="mail_run_rules", tool_args={"scope": "all"}))
         assert whole.data["code"] == "approval_required"
         delete.assert_not_awaited()
         dry = await api.async_call_tool(
-            llm.ToolInput(tool_name="icloud_run_rules", tool_args={"scope": "all", "dry_run": True})
+            llm.ToolInput(tool_name="mail_run_rules", tool_args={"scope": "all", "dry_run": True})
         )
         assert dry.error is False and dry.data["matched"] == 2
         delete.assert_not_awaited()
@@ -108,14 +108,14 @@ async def test_injection_lock_covers_rule_tools(hass: HomeAssistant) -> None:
         "suspicious": True,
     }
     with patch(f"{MAIL}.async_get_message", AsyncMock(return_value=suspicious)):
-        await api.async_call_tool(llm.ToolInput(tool_name="icloud_get_mail", tool_args={"uid": 3}))
-    blocked = await api.async_call_tool(llm.ToolInput(tool_name="icloud_create_rule", tool_args=dict(DELETE_RULE)))
+        await api.async_call_tool(llm.ToolInput(tool_name="mail_get", tool_args={"uid": 3}))
+    blocked = await api.async_call_tool(llm.ToolInput(tool_name="mail_create_rule", tool_args=dict(DELETE_RULE)))
     assert blocked.data["code"] == "blocked"
     assert await entry.runtime_data.rules.async_list() == []
-    ok = await api.async_call_tool(llm.ToolInput(tool_name="icloud_create_rule", tool_args=dict(FLAG_RULE)))
+    ok = await api.async_call_tool(llm.ToolInput(tool_name="mail_create_rule", tool_args=dict(FLAG_RULE)))
     assert ok.error is False  # flagging is not critical
     run = await api.async_call_tool(
-        llm.ToolInput(tool_name="icloud_run_rules", tool_args={"scope": "new", "dry_run": False})
+        llm.ToolInput(tool_name="mail_run_rules", tool_args={"scope": "new", "dry_run": False})
     )
     assert run.data["code"] == "blocked"
 

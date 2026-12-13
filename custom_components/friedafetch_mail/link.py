@@ -20,7 +20,7 @@ class MailExtension:
     insights: Any | None = None  # insights.Insights ("For you"), read by its tools
 
     def rule_matcher(self, mailbox: str) -> Callable[[dict[str, Any]], str | None]:
-        """Name of the first enabled rule that matches a message summary (used by icloud_mailbox_stats)."""
+        """Name of the first enabled rule that matches a message summary (used by mail_stats)."""
         rules = self.rules.enabled_rules(mailbox)
 
         def covered(summary: dict[str, Any]) -> str | None:

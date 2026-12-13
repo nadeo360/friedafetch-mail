@@ -526,7 +526,7 @@ class RuleEngine:
             except Exception as err:  # noqa: BLE001 - PolicyError lives in guard.py
                 raise RuleError(str(err)) from err
         if rule.actions.move_to and rule.actions.move_to not in boxes:
-            raise RuleError(f"Target mailbox '{rule.actions.move_to}' does not exist (see icloud_list_mailboxes)")
+            raise RuleError(f"Target mailbox '{rule.actions.move_to}' does not exist (see mail_list_mailboxes)")
 
     # ---------------------------------------------------------------- run
     def enabled_rules(self, mailbox: str | None = None) -> list[Rule]:
@@ -595,7 +595,7 @@ class RuleEngine:
             if self._audit is not None and not dry_run and (report["matched"] or report["errors"]):
                 try:
                     await self._audit.async_record(
-                        tool="icloud_run_rules",
+                        tool="mail_run_rules",
                         action="rules",
                         params={"scope": scope, "mailboxes": mailboxes, "trigger": trigger},
                         result="ok" if not report["errors"] else "error",

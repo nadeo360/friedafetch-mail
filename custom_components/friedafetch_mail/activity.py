@@ -55,7 +55,9 @@ def _folder_name(name: Any) -> str | None:
     text = str(name or "").strip()
     if not text:
         return None
-    return TRASH if text.lower() in TRASH_NAMES else text
+    # Gmail names it "[Gmail]/Trash" (German "[Gmail]/Papierkorb"): the last part counts
+    last = text.rsplit("/", 1)[-1].lower()
+    return TRASH if text.lower() in TRASH_NAMES or (text.startswith("[Gmail]/") and last in TRASH_NAMES) else text
 
 
 _REPLY = re.compile(r"^\s*(?:(?:re|aw|antw|fw|fwd|wg|wtr|sv|vs)\s*(?:\[\d+\])?\s*:\s*)+", re.IGNORECASE)

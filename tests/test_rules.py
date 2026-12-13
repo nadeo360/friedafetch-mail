@@ -222,16 +222,16 @@ async def test_rule_tools_via_api(hass: HomeAssistant) -> None:
         api = await llm.async_get_api(hass, LLM_API_ID, ctx)
         names = {t.name for t in api.tools}
         assert {
-            "icloud_list_rules",
-            "icloud_create_rule",
-            "icloud_update_rule",
-            "icloud_delete_rule",
-            "icloud_run_rules",
+            "mail_list_rules",
+            "mail_create_rule",
+            "mail_update_rule",
+            "mail_delete_rule",
+            "mail_run_rules",
         } <= names
 
         result = await api.async_call_tool(
             llm.ToolInput(
-                tool_name="icloud_create_rule",
+                tool_name="mail_create_rule",
                 tool_args={
                     "name": "Archiv",
                     "conditions": [{"field": "subject", "op": "contains", "value": "rechnung"}],
@@ -241,12 +241,12 @@ async def test_rule_tools_via_api(hass: HomeAssistant) -> None:
         )
         assert result.error is False, result.data
         rule_id = result.data["id"]
-        listed = await api.async_call_tool(llm.ToolInput(tool_name="icloud_list_rules", tool_args={}))
+        listed = await api.async_call_tool(llm.ToolInput(tool_name="mail_list_rules", tool_args={}))
         assert [r["id"] for r in listed.data["rules"]] == [rule_id]
 
         bad = await api.async_call_tool(
             llm.ToolInput(
-                tool_name="icloud_create_rule",
+                tool_name="mail_create_rule",
                 tool_args={
                     "name": "x",
                     "conditions": [{"field": "subject", "op": "contains", "value": "a"}],
@@ -256,7 +256,7 @@ async def test_rule_tools_via_api(hass: HomeAssistant) -> None:
         )
         assert bad.error is True and bad.data["code"] == "failed"
 
-        missing = await api.async_call_tool(llm.ToolInput(tool_name="icloud_delete_rule", tool_args={"rule_id": "zzz"}))
+        missing = await api.async_call_tool(llm.ToolInput(tool_name="mail_delete_rule", tool_args={"rule_id": "zzz"}))
         assert missing.error is True and missing.data["code"] == "not_found"
 
 

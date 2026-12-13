@@ -63,7 +63,13 @@ class MailWatcher:
         ssl_context: ssl.SSLContext | None = None,
         timeout: int = 30,
         debounce: float = DEBOUNCE,
+        login_refused: Callable[[], bool] | None = None,
+        on_refused: Callable[[], None] | None = None,
     ) -> None:
+        # the password was refused (here or by another connection of the account): no login until it is new;
+        # providers such as Telekom, GMX and WEB.DE lock an account after a few failed logins
+        self._login_refused = login_refused or (lambda: False)
+        self._on_refused = on_refused
         self._username = username
         self._password = password
         self._host = host
@@ -162,12 +168,16 @@ class MailWatcher:
             _LOGGER.warning("Push-triggered inbox rules failed: %s", err)
 
     async def _connect(self) -> aioimaplib.IMAP4_SSL:
+        if self._login_refused():
+            raise PermissionError("The mail server refused the password; waiting for a new one")
         client = aioimaplib.IMAP4_SSL(
             host=self._host, port=self._port, timeout=self._timeout, ssl_context=self._ssl_context
         )
         await client.wait_hello_from_server()
         response = await client.login(self._username, self._password)
         if response.result != "OK":
+            if self._on_refused is not None:
+                self._on_refused()
             raise PermissionError("IMAP login failed")
         response = await client.select(quote_mailbox(self.mailbox))
         if response.result != "OK":
@@ -195,7 +205,7 @@ class MailWatcher:
             except PermissionError as err:
                 self._set("error", str(err))
                 await self._logout()
-                return  # wrong password: the regular setup raises reauth
+                return  # wrong password: Frieda asks for a new one (reauth), the reload starts push again
             except Exception as err:  # noqa: BLE001 - reconnect with backoff
                 self._set("error", str(err) or err.__class__.__name__)
                 _LOGGER.debug("IMAP IDLE connection lost, retrying in %ss: %s", backoff, err)

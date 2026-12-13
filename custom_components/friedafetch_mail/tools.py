@@ -25,7 +25,7 @@ _CONDITION = {
     vol.Required("value", description="Text to compare with (case-insensitive)"): str,
 }
 _ACTIONS = {
-    vol.Optional("move_to", description="Target mailbox name (see icloud_list_mailboxes)"): str,
+    vol.Optional("move_to", description="Target mailbox name (see mail_list_mailboxes)"): str,
     vol.Optional("mark_seen", description="Mark as read (true) or unread (false)"): bool,
     vol.Optional("flag", description="Flag (true) or unflag (false)"): bool,
     vol.Optional("delete", description="Move to the trash"): bool,
@@ -92,7 +92,7 @@ class RuleTool(ICloudTool):
 
 
 class ListRules(RuleTool):
-    name = "icloud_list_rules"
+    name = "mail_list_rules"
     feature = "mail"
     description = (
         "List the inbox rules managed by Home Assistant (with ids, conditions, actions, hit counters) and the last run."
@@ -109,7 +109,7 @@ class ListRules(RuleTool):
 
 
 class CreateRule(RuleTool):
-    name = "icloud_create_rule"
+    name = "mail_create_rule"
     feature = "mail"
     writes = True
     description = (
@@ -132,7 +132,7 @@ class CreateRule(RuleTool):
 
 
 class UpdateRule(RuleTool):
-    name = "icloud_update_rule"
+    name = "mail_update_rule"
     feature = "mail"
     writes = True
     description = "Change an inbox rule (only the provided fields change; conditions replace the list). 'position' reorders the rule."
@@ -172,7 +172,7 @@ class UpdateRule(RuleTool):
 
 
 class DeleteRule(RuleTool):
-    name = "icloud_delete_rule"
+    name = "mail_delete_rule"
     feature = "mail"
     writes = True
     description = "Delete an inbox rule."
@@ -184,7 +184,7 @@ class DeleteRule(RuleTool):
 
 
 class RunRules(RuleTool):
-    name = "icloud_run_rules"
+    name = "mail_run_rules"
     feature = "mail"
     writes = True
     description = (
@@ -234,7 +234,7 @@ class RunRules(RuleTool):
 
 
 class DailyOverview(ICloudTool):
-    name = "icloud_daily_overview"
+    name = "mail_daily_overview"
     feature = "core"
     description = (
         "Collect today's overview: unread e-mails since yesterday, inbox rule activity, today's events and "
@@ -264,13 +264,13 @@ class ForYouTool(ICloudTool):
 
 
 class MailForYou(ForYouTool):
-    name = "icloud_mail_for_you"
+    name = "mail_for_you"
     feature = "mail"
     description = (
         "What needs the user's attention in their mail, worked out locally by Frieda Postfach: important mail of "
         "today that is still unread (rated important by the AI sorting, or from an important sender), mail the user "
         "sent that is still waiting for a reply, appointments and deadlines found in mails (calendar proposals, with "
-        "ids for icloud_add_proposed_event), parcels on their way (carrier, status, expected day), rule suggestions, "
+        "ids for calendar_add_proposed_event), parcels on their way (carrier, status, expected day), rule suggestions, "
         "newsletters never opened, and this week's numbers. "
         "Use it for questions like 'what is important in my mail today?' or 'who still owes me an answer?'."
     )
@@ -329,7 +329,7 @@ def parcel_answer(p: dict[str, Any]) -> dict[str, Any]:
 
 
 class Parcels(ForYouTool):
-    name = "icloud_parcels"
+    name = "mail_parcels"
     feature = "mail"
     description = (
         "The user's parcels and returns, read locally from shipping mails by Frieda Postfach: shop, carrier, "
@@ -357,17 +357,17 @@ class Parcels(ForYouTool):
 
 
 class AddProposedEvent(ForYouTool):
-    name = "icloud_add_proposed_event"
+    name = "calendar_add_proposed_event"
     feature = "calendar"
     writes = True
     description = (
-        "Put a calendar proposal of icloud_mail_for_you into the calendar – only when the user asked for it. Title "
+        "Put a calendar proposal of mail_for_you into the calendar – only when the user asked for it. Title "
         "and times may be changed (YYYY-MM-DD for a whole day, YYYY-MM-DDTHH:MM in local time); the calendar by id or "
         "name, otherwise the one of the options. Calendars that Frieda protects are never used."
     )
     parameters = vol.Schema(
         {
-            vol.Required("proposal_id", description="id from icloud_mail_for_you (calendar_proposals)"): str,
+            vol.Required("proposal_id", description="id from mail_for_you (calendar_proposals)"): str,
             vol.Optional("calendar", description="Calendar id or name"): str,
             vol.Optional("title"): str,
             vol.Optional("start"): str,
