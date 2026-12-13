@@ -47,6 +47,7 @@ MAX_CHANGES_PER_RUN = 100
 MAX_DELETES_PER_RUN = 50
 MAX_FORWARDS_PER_RUN = 20  # forwarded messages per run; the rest waits for the next run
 MAX_FORWARD_TO = 5  # addresses a rule forwards to
+FORWARDED_KEEP = 2000  # Message-IDs of forwarded mails remembered, so that no mail goes out twice
 _ADDRESS = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$")
 LIMITED_TRIGGERS = ("auto", "push", "assistant")
 
@@ -378,6 +379,7 @@ class RuleEngine:
         # async (mailbox, uid, addresses, note) -> result; None = this account cannot forward (sending is off)
         self.forwarder: Any | None = None
         self.own_addresses: set[str] = set()  # the account's own addresses: mail from them is never forwarded
+        self._forwarded: dict[str, str] = {}  # Message-ID -> when it was forwarded (oldest first)
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{CORE_DOMAIN}.rules.{entry_id}")
         self._rules: list[Rule] = []
         self._deleted: tuple[Rule, int] | None = None  # the last deleted rule and its place, for "Undo"
@@ -414,6 +416,8 @@ class RuleEngine:
         self._history = [_complete_run(r) for r in list(data.get("history") or [])[-HISTORY_MAX:]]
         self._history_seq = int(data.get("history_seq") or len(self._history))
         self.daily_since = data.get("daily_since")
+        forwarded = data.get("forwarded")
+        self._forwarded = {str(k): str(v) for k, v in forwarded.items()} if isinstance(forwarded, dict) else {}
         if self.daily_since is None:
             self._seed_daily()
         self._loaded = True
@@ -447,6 +451,7 @@ class RuleEngine:
             "daily_since": self.daily_since,
             "history": self._history,
             "history_seq": self._history_seq,
+            "forwarded": self._forwarded,
         }
 
     async def _save(self) -> None:
@@ -879,6 +884,7 @@ class RuleEngine:
                 "save": None,  # attachments folder ("" = default folder) or None
                 "forward": [],  # addresses, from all matching rules
                 "forward_rules": [],
+                "forward_status": None,  # planned, sent, failed, or why not (forward_new_only, forward_loop, …)
             }
             for rule in rules:
                 if not rule.matches(summary):
@@ -919,6 +925,8 @@ class RuleEngine:
                     self._plan_forward(summary, rule, scope, decision, report)
                 if act.stop or act.move_to or act.delete:
                     break
+            if decision.get("hold"):
+                decision.update({"seen": None, "flag": None, "move_to": None, "delete": False, "save": None})
             if decision["rules"]:
                 plan[uid] = decision
                 report["matched"] += 1
@@ -938,6 +946,7 @@ class RuleEngine:
                             "flag": decision["flag"],
                             "save_attachments": decision["save"] is not None,
                             "forward_to": list(decision["forward"]),
+                            "forward_status": decision["forward_status"],
                         }
                     )
         if dry_run or not plan:
@@ -972,7 +981,12 @@ class RuleEngine:
         # forwards too: they read the message by its uid
         for uid, d in plan.items():
             if d["forward"]:
-                await self._forward(box, uid, d, report)
+                status = await self._forward(box, uid, d, report)
+                for act in report["actions"]:
+                    if act["mailbox"] == box and act["uid"] == uid:
+                        act["forward_status"] = status
+                        if status == "sent" and act.get("message_id"):
+                            self._remember_forward(str(act["message_id"]))
         deletes = [u for u, d in plan.items() if d["delete"]]
         if deletes:
             await self._safe(report, self._mail.async_delete(box, deletes))
@@ -990,23 +1004,40 @@ class RuleEngine:
         sender = {str(a.get("email") or "").casefold() for a in summary.get("from") or []}
         targets = {a.casefold() for a in rule.actions.forward_to}
         reason: tuple[str, str] | None = None
+        message_id = summary.get("message_id")
         if self.forwarder is None:
             reason = ("forward_unavailable", "sending e-mail is switched off for this account")
-        elif scope != "new":
-            # a run over the whole mailbox would send hundreds of old mails away
+        elif scope != "new" and report.get("trigger") != "manual":
+            # an unattended or AI-started run over the whole mailbox would send old mails away; a person who runs
+            # the rules in the panel sees the preview first (and the per-run cap still holds)
             reason = ("forward_new_only", "messages are forwarded only when they arrive, not by runs over the mailbox")
+        elif message_id and message_id in self._forwarded:
+            reason = ("forward_done", "this message was forwarded already")
         elif sender & (targets | self.own_addresses):
             # from a forward target or from oneself: two rules could pass a message back and forth
             reason = ("forward_loop", "the message comes from a forward address or from this account")
         if reason is not None:
             report["skipped"].append({"uid": summary["uid"], "rule": rule.name, "code": reason[0], "reason": reason[1]})
+            if not decision["forward"]:
+                decision["forward_status"] = reason[0]
+            if reason[0] == "forward_new_only":
+                # the mail stays as it is: deleting or moving it now would lose the forward for good
+                decision["hold"] = True
             return
+        decision["forward_status"] = "planned"
         for address in rule.actions.forward_to:
             if address.casefold() not in {a.casefold() for a in decision["forward"]}:
                 decision["forward"].append(address)
         decision["forward_rules"].append(rule.name)
 
-    async def _forward(self, box: str, uid: int, decision: dict[str, Any], report: dict[str, Any]) -> None:
+    def _remember_forward(self, message_id: str) -> None:
+        self._forwarded.pop(message_id, None)
+        self._forwarded[message_id] = _now_iso()
+        while len(self._forwarded) > FORWARDED_KEEP:
+            del self._forwarded[next(iter(self._forwarded))]
+
+    async def _forward(self, box: str, uid: int, decision: dict[str, Any], report: dict[str, Any]) -> str:
+        """Forward one message; returns sent, failed or forward_loop."""
         names = ", ".join(decision["forward_rules"])
         note = f"Forwarded by Frieda Postfach (rule: {names})."
         try:
@@ -1015,10 +1046,11 @@ class RuleEngine:
             code = "forward_loop" if type(err).__name__ == "ForwardLoopError" else "forward_failed"
             if code == "forward_loop":
                 report["skipped"].append({"uid": uid, "rule": names, "code": code, "reason": str(err)})
-            else:
-                report["errors"].append({"uid": uid, "error": f"Forwarding failed: {err}"})
-            return
+                return code
+            report["errors"].append({"uid": uid, "error": f"Forwarding failed: {err}"})
+            return "failed"
         report["forwarded"] = report.get("forwarded", 0) + 1
+        return "sent"
 
     def _current_validity(self, box: str) -> int | None:
         getter = getattr(self._mail, "uidvalidity", None)
@@ -1116,6 +1148,8 @@ def handled_mails(
                 "delete": False,
                 "seen": None,
                 "flag": None,
+                "forward_to": [],
+                "forward_status": None,
                 "ai": None,  # set below for mails the AI rated or the kill switch held back
             },
         )
@@ -1136,6 +1170,8 @@ def handled_mails(
                 "delete": bool(act.get("delete")),
                 "seen": act.get("mark_seen"),
                 "flag": act.get("flag"),
+                "forward_to": list(act.get("forward_to") or []),
+                "forward_status": act.get("forward_status"),
             }
         )
         if act.get("rule") and act["rule"] not in mail["rules"]:
@@ -1149,7 +1185,16 @@ def handled_mails(
 def _complete_run(run: dict[str, Any]) -> dict[str, Any]:
     """A run as stored by any version, with every field of today (older ones lack the mails and their IDs)."""
     run = {"ai": None, "mails": [], "mails_more": 0, **run}
-    blank = {"uid": None, "message_id": None, "date": None, "name": None, "in_reply_to": None, "ai": None}
+    blank = {
+        "uid": None,
+        "message_id": None,
+        "date": None,
+        "name": None,
+        "in_reply_to": None,
+        "ai": None,
+        "forward_to": [],
+        "forward_status": None,
+    }
     run["mails"] = [{**blank, **mail} for mail in run["mails"] or []]
     for mail in run["mails"]:
         if isinstance(mail["ai"], dict):  # the AI's confidence came with 1.0.24

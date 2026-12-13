@@ -91,11 +91,14 @@ Auf Konten, die Frieda im Nur-Lesen-Modus betreibt, läuft nichts automatisch; P
   `attachments_folder`, z. B. `Belege`) und `stop` (Standard: weitere Regeln für diese Mail überspringen). Löschen
   braucht Friedas Option „Löschen erlauben“; Anhänge werden vor dem Verschieben oder Löschen gespeichert und brauchen
   Friedas Anhang-Ordner (Frieda → Konfigurieren → Tools und Konto).
-- **Weiterleiten:** `forward_to` (bis zu 5 Adressen; im Panel „Weiterleiten an“) schickt jede neu eingehende Mail,
-  auf die die Regel passt, als Anhang an diese Adressen, mit dem Regelnamen im Text. Es gelten Friedas Sende-Regeln:
+- **Weiterleiten:** `forward_to` (bis zu 5 Adressen; im Panel „Weiterleiten an“) schickt jede passende Mail als
+  Anhang an diese Adressen, mit dem Regelnamen im Text, und zwar jede Mail nur einmal (Frieda merkt sich ihre
+  Message-ID). Verlauf und Aktivität zeigen, ob und an wen weitergeleitet wurde. Es gelten Friedas Sende-Regeln:
   „Senden von E-Mails erlauben“ (nicht im Nur-Lesen-Modus), Empfänger-Richtlinie und Stundenkontingent für gesendete
   Mails. Schutz vor Schleifen und Massenversand:
-  - Weitergeleitet wird nur bei neu eingehenden Mails, nie bei Läufen über das ganze Postfach.
+  - Weitergeleitet wird bei neu eingehenden Mails und wenn du im Panel „Jetzt ausführen“ klickst. Automatische und
+    von einer KI gestartete Läufe über das ganze Postfach leiten nicht weiter und lassen solche Mails unverändert,
+    damit eine Weiterleitung nicht verloren geht.
   - Mails von einer Weiterleitungsadresse, vom Konto selbst und Mails, die Frieda schon weitergeleitet hat
     (Kopfzeile `X-Frieda-Forwarded`), werden nicht weitergeleitet.
   - Höchstens 20 Weiterleitungen pro Lauf; der Rest folgt im nächsten Lauf.

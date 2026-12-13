@@ -1953,12 +1953,23 @@ class FriedaPostfachPanel extends HTMLElement {
     return shown;
   }
 
+  // What became of a rule's forward for one mail: sent to whom, or why not (short).
+  _forwardText(m) {
+    const t = this.t;
+    const st = m?.forward_status;
+    if (!st) return "";
+    if (st === "sent" || st === "planned") return fmt(t.aForward, (m.forward_to || []).join(", "));
+    return fmt(t.fwdNot, t[`fwdWhy_${st}`] || st);
+  }
+
   // Messages a run handled, for the info popup and the expanded row.
   // Messages of one pass: what the rules did, what the AI decided, or that nothing applied.
   _mailList(mails, more = 0, runId = null) {
     const t = this.t;
     const ruleKind = (m) =>
-      m.delete
+      m.forward_status === "sent"
+        ? { icon: "email-fast-outline", tone: "move", label: this._forwardText(m) }
+        : m.delete
         ? { icon: "delete-outline", tone: "err", label: t.aDelete }
         : m.move_to
           ? { icon: "folder-move-outline", tone: "move", label: `→ ${m.move_to}` }
@@ -2182,6 +2193,7 @@ class FriedaPostfachPanel extends HTMLElement {
         e.seen === false && t.aUnseen,
         e.flag === true && t.aFlag,
         e.flag === false && t.aUnflag,
+        this._forwardText(e),
       ].filter(Boolean);
       icon = !hit ? "filter-outline" : e.delete ? "delete-outline" : e.move_to ? "folder-move-outline" : "filter-check-outline";
       tone = !hit ? "none" : e.delete ? "err" : "move";

@@ -917,6 +917,8 @@
      "str"
     ],
     "?flag": "null",
+    "?forward_status": "null",
+    "?forward_to": [],
     "?importance": "num",
     "kind": "str",
     "?local": "bool",
@@ -982,6 +984,8 @@
       "date": "null",
       "delete": "bool",
       "flag": "null",
+      "forward_status": "null",
+      "forward_to": [],
       "from": "str",
       "in_reply_to": "null",
       "mailbox": "str",
@@ -1100,6 +1104,7 @@
    {
     "delete": "bool",
     "flag": "null",
+    "forward_status": "null",
     "forward_to": [],
     "from": [
      "str"

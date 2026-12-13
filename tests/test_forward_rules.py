@@ -10,7 +10,13 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import llm
 
 from custom_components.friedafetch.const import LLM_API_ID
-from custom_components.friedafetch_mail.rules import MAX_FORWARDS_PER_RUN, Rule, RuleEngine, RuleError
+from custom_components.friedafetch_mail.rules import (
+    MAX_FORWARDS_PER_RUN,
+    Rule,
+    RuleEngine,
+    RuleError,
+    handled_mails,
+)
 
 from .conftest import setup_core, setup_postfach
 
@@ -23,7 +29,14 @@ INVOICE_RULE = {
 
 
 def _invoice(uid: int, sender: str = "shop@example.org") -> dict:
-    return {"uid": uid, "subject": f"Rechnung {uid}", "from": [{"name": "", "email": sender}], "to": [], "cc": []}
+    return {
+        "uid": uid,
+        "subject": f"Rechnung {uid}",
+        "from": [{"name": "", "email": sender}],
+        "to": [],
+        "cc": [],
+        "message_id": f"<inv{uid}@example.org>",
+    }
 
 
 def _mail(summaries: list[dict]) -> MagicMock:
@@ -79,14 +92,37 @@ async def test_new_mail_is_forwarded_with_the_rule_named(hass: HomeAssistant) ->
     assert report["forwarded"] == 1 and report["actions"][0]["forward_to"] == ["buchhaltung@example.com"]
 
 
-async def test_runs_over_the_whole_mailbox_do_not_forward(hass: HomeAssistant) -> None:
-    engine, forwarder = await _engine(hass, [_invoice(1), _invoice(2)])
-    report = await engine.async_run(scope="all")
-    forwarder.assert_not_awaited()
-    assert {s["code"] for s in report["skipped"]} == {"forward_new_only"}
+async def test_unattended_runs_over_the_mailbox_leave_the_mail_alone(hass: HomeAssistant) -> None:
+    rule = {**INVOICE_RULE, "actions": {"forward_to": ["buchhaltung@example.com"], "delete": True}}
+    engine, forwarder = await _engine(hass, [_invoice(1), _invoice(2)], rule)
+    for trigger in ("assistant", "auto"):
+        report = await engine.async_run(scope="all", trigger=trigger)
+        forwarder.assert_not_awaited()
+        assert {s["code"] for s in report["skipped"]} == {"forward_new_only"}
+        assert all(a["forward_status"] == "forward_new_only" and not a["delete"] for a in report["actions"])
+    engine._mail.async_delete.assert_not_awaited()  # noqa: SLF001 - deleting now would lose the forward
     dry = await engine.async_run(scope="new", dry_run=True)
     assert dry["matched"] == 2
     forwarder.assert_not_awaited()  # a preview sends nothing
+
+
+async def test_a_run_from_the_panel_forwards_each_mail_once(hass: HomeAssistant) -> None:
+    rule = {**INVOICE_RULE, "actions": {"forward_to": ["buchhaltung@example.com"], "mark_seen": True}}
+    engine, forwarder = await _engine(hass, [_invoice(1), _invoice(2)], rule)
+    report = await engine.async_run(scope="all", trigger="manual")
+    assert forwarder.await_count == 2 and report["forwarded"] == 2
+    assert {a["forward_status"] for a in report["actions"]} == {"sent"}
+    forwarder.reset_mock()
+    again = await engine.async_run(scope="all", trigger="manual")
+    forwarder.assert_not_awaited()
+    assert {s["code"] for s in again["skipped"]} == {"forward_done"}
+    # remembered across restarts
+    engine2 = RuleEngine(hass, "fwd", engine._mail)  # noqa: SLF001
+    await engine2.async_load()
+    assert "<inv1@example.org>" in engine2._forwarded  # noqa: SLF001
+    # the history and the activity say what happened
+    mails = handled_mails(report["actions"])
+    assert mails[0]["forward_status"] == "sent" and mails[0]["forward_to"] == ["buchhaltung@example.com"]
 
 
 async def test_no_forwarding_in_circles(hass: HomeAssistant) -> None:

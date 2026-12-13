@@ -376,6 +376,8 @@ class ActivityLog:
                         "delete": bool(mail.get("delete")),
                         "seen": mail.get("seen"),
                         "flag": mail.get("flag"),
+                        "forward_to": list(mail.get("forward_to") or []),
+                        "forward_status": mail.get("forward_status"),
                         "count": 1,
                     },
                 )

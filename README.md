@@ -91,11 +91,13 @@ Nothing runs automatically on accounts that Frieda keeps in read-only mode; dry 
   `attachments_folder`, e.g. `Receipts`) and `stop` (default: skip further rules for this message). Deleting needs
   Frieda's "Allow deleting" option; attachments are stored before a message is moved or deleted and need Frieda's
   attachment folder (Frieda → Configure → Tools and account).
-- **Forwarding:** `forward_to` (up to 5 addresses; "Forward to" in the panel) sends every newly arriving message the
-  rule matches to these addresses as an attachment, with the rule's name in the text. Frieda's send rules apply:
+- **Forwarding:** `forward_to` (up to 5 addresses; "Forward to" in the panel) sends every matching message to these
+  addresses as an attachment, with the rule's name in the text, and each message only once (Frieda remembers its
+  Message-ID). The history and the activity show whether and to whom it was forwarded. Frieda's send rules apply:
   "Allow sending e-mails" (not in read-only mode), the recipients policy and the hourly quota for sent mail.
   Protection against loops and mass sending:
-  - Only newly arriving mail is forwarded, never on runs over the whole mailbox.
+  - Mail is forwarded when it arrives and when you click "Run now" in the panel. Automatic and AI-started runs over
+    the whole mailbox do not forward and leave such mail as it is, so that no forward gets lost.
   - Mail from a forward address, from the account itself, and mail Frieda forwarded already (header
     `X-Frieda-Forwarded`) is not forwarded.
   - At most 20 forwards per run; the rest follows with the next run.

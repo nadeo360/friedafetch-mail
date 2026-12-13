@@ -29,7 +29,8 @@ Frieda Postfach extends a Frieda account and inherits its security model
   over the whole mailbox, follow Frieda's approvals ("approve deleting", mass threshold) and Frieda's injection lock.
 - **Forwarding rules cannot carry a mailbox off unnoticed:** an assistant can create or change a rule with
   `forward_to` only with the user's approval (with approvals off, only a person in the panel can). Forwards go out
-  under Frieda's send rules (sending allowed, recipients policy, hourly quota), only for newly arriving mail, at
+  under Frieda's send rules (sending allowed, recipients policy, hourly quota), for newly arriving mail or a run a
+  person starts in the panel (never for unattended or AI-started runs over the whole mailbox), each message once, at
   most 20 per run, and never for mail from a forward address, from the account itself or forwarded by Frieda before
   (`X-Frieda-Forwarded`). Diagnostics redact the forward addresses.
 - **AI tools** of Frieda Postfach are registered through Frieda and follow its options and approvals; writing rule
@@ -121,8 +122,9 @@ Frieda Postfach erweitert ein Frieda-Konto und übernimmt dessen Sicherheitsmode
   Injection-Sperre.
 - **Weiterleitungsregeln tragen kein Postfach unbemerkt fort:** Eine Regel mit `forward_to` kann ein Assistent nur
   mit Freigabe anlegen oder ändern (sind Freigaben aus, nur ein Mensch im Panel). Weiterleitungen gehen unter Friedas
-  Sende-Regeln hinaus (Senden erlaubt, Empfänger-Richtlinie, Stundenkontingent), nur für neu eingehende Mails,
-  höchstens 20 pro Lauf, und nie für Mails von einer Weiterleitungsadresse, vom Konto selbst oder von Frieda schon
+  Sende-Regeln hinaus (Senden erlaubt, Empfänger-Richtlinie, Stundenkontingent), für neu eingehende Mails oder einen
+  Lauf, den ein Mensch im Panel startet (nie bei unbeaufsichtigten oder von einer KI gestarteten Läufen über das ganze
+  Postfach), jede Mail einmal, höchstens 20 pro Lauf, und nie für Mails von einer Weiterleitungsadresse, vom Konto selbst oder von Frieda schon
   weitergeleitete (`X-Frieda-Forwarded`). Diagnosedaten schwärzen die Weiterleitungsadressen.
 - **KI-Tools** von Frieda Postfach werden über Frieda angemeldet und folgen deren Optionen und Freigaben; schreibende
   Regel-Tools sind im Nur-Lesen-Modus ausgeblendet.

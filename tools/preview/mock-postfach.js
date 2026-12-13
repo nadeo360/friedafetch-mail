@@ -187,7 +187,7 @@ function derive(data, rows) {
     const rated = mails.filter((m) => m.kind === "ai");
     return { started: time, finished: time, trigger: "push", scope: "new", mailboxes: ["INBOX"], checked: mails.length, matched: mails.filter((m) => m.rules.length).length, actions: mails.filter((m) => m.rules.length).length, rules: perRule,
       ai: rated.length || mails.some((m) => m.kind === "held") ? { rated: rated.length, applied: rated.filter((m) => m.ai.applied.length).length, held: mails.filter((m) => m.kind === "held").length, errors: [] } : null,
-      mails: mails.map((m) => ({ subject: m.subject, from: m.from, name: m.name, mailbox: "INBOX", uid: m.uid, message_id: m.message_id, date: m.date, in_reply_to: m.in_reply_to ?? null, rules: m.rules, move_to: null, delete: m.delete, seen: null, flag: null, ai: m.ai ? { category: m.ai.category, importance: m.ai.importance, confidence: m.ai.confidence, applied: m.ai.applied, held: m.ai.held, local: m.ai.local ?? null } : null })),
+      mails: mails.map((m) => ({ subject: m.subject, from: m.from, name: m.name, mailbox: "INBOX", uid: m.uid, message_id: m.message_id, date: m.date, in_reply_to: m.in_reply_to ?? null, rules: m.rules, move_to: null, delete: m.delete, seen: null, flag: null, forward_to: m.forward_to ?? [], forward_status: m.forward_status ?? null, ai: m.ai ? { category: m.ai.category, importance: m.ai.importance, confidence: m.ai.confidence, applied: m.ai.applied, held: m.ai.held, local: m.ai.local ?? null } : null })),
       mails_more: 0, errors: [], skipped: 0, saved_files: 0, idle: false, runs: 1 };
   });
   runs.push({ started: at(300), finished: at(120), trigger: "auto", scope: "new", mailboxes: ["INBOX"], checked: 0, matched: 0, rules: {}, ai: null, mails: [], mails_more: 0, errors: [], idle: true, runs: 15 });
@@ -858,7 +858,7 @@ export function install({ data, q }) {
       const active = rulesList.rules.filter((r) => r.enabled && (!m.rule_ids || m.rule_ids.includes(r.id)));
       const actions = rows
         .filter((r) => r.rules.length)
-        .flatMap((r) => active.filter((rule) => r.rules.includes(rule.name)).map((rule) => ({ uid: r.uid, mailbox: "INBOX", subject: r.subject, from: [r.from], message_id: r.message_id, rule: rule.name, rule_id: rule.id, ...rule.actions })));
+        .flatMap((r) => active.filter((rule) => r.rules.includes(rule.name)).map((rule) => ({ uid: r.uid, mailbox: "INBOX", subject: r.subject, from: [r.from], message_id: r.message_id, rule: rule.name, rule_id: rule.id, ...rule.actions, forward_status: (rule.actions.forward_to || []).length ? "sent" : null })));
       const now = new Date().toISOString();
       return { scope: m.scope || "all", trigger: "manual", dry_run: !!m.dry_run, started: now, finished: now, checked_mails: [], checked: m.scope === "new" ? 0 : rows.length, matched: m.scope === "new" ? 0 : actions.length, actions: m.scope === "new" ? [] : actions, skipped: [], errors: [] };
     }

@@ -396,6 +396,8 @@ async def test_run_history_merges_idle_auto_runs(hass: HomeAssistant) -> None:
             "delete": False,
             "seen": True,
             "flag": None,
+            "forward_to": [],
+            "forward_status": None,
             "ai": None,
         }
     ]
