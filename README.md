@@ -27,8 +27,8 @@ Frieda Postfach is the part that **acts on its own**:
 - **AI sorting (optional, off by default):** an AI of your choice rates new mail – category, importance 1–5 and a
   short reason – and, if you allow it, sorts it into folders. See [AI sorting](#ai-sorting).
 - **Sensors and events** for automations: unread mail, rule matches, push state, important mails and AI usage; events for every rule match and AI rating. Plus a birthday sensor.
-- **AI tools** for the rules (`icloud_list_rules`, `icloud_create_rule`, … ), `icloud_daily_overview` and the tab
-  *For you* (`icloud_mail_for_you`, `icloud_add_proposed_event`); they are added to Frieda's tools for the account, so
+- **AI tools** for the rules (`mail_list_rules`, `mail_create_rule`, … ), `mail_daily_overview` and the tab
+  *For you* (`mail_for_you`, `calendar_add_proposed_event`); they are added to Frieda's tools for the account, so
   every MCP client and conversation agent that uses Frieda gets them – ask Assist or Claude “what is important in my
   mail today?” or “who still owes me an answer?”.
 
@@ -78,7 +78,7 @@ Nothing runs automatically on accounts that Frieda keeps in read-only mode; dry 
   Frieda's "Allow deleting" option; attachments are stored before a message is moved or deleted and need Frieda's
   attachment folder (Frieda → Configure → Tools and account).
 - **Only new mail** since the last run is processed automatically. The very first run only sets the baseline. For
-  existing mail use the panel or `icloud_run_rules` with `scope: "all"` (newest 2000 messages) and `dry_run: true`.
+  existing mail use the panel or `mail_run_rules` with `scope: "all"` (newest 2000 messages) and `dry_run: true`.
 - **Batched execution:** matches are grouped per action and executed in a few IMAP commands.
 - Frieda's guard rails apply: quotas, protected and hidden mailboxes, and every run with hits or errors is written
   to Frieda's change log (marked manual, automatic or push).
@@ -402,7 +402,7 @@ the mailbox, the activity and the contacts; nothing of it goes to an AI, and not
 - **Rule suggestions** – a sender whose mails you moved to the same folder (or deleted) at least three times and in
   80 % of the cases over 30 days, and that no rule handles yet. *Create rule* opens the editor with it filled in.
 - **Subscriptions** – newsletters of the last 30 days, the least read first. *Unsubscribe* works like Frieda's
-  `icloud_unsubscribe`: one-click link, else the unsubscribe e-mail (needs *Allow sending e-mails*), else the page
+  `mail_unsubscribe`: one-click link, else the unsubscribe e-mail (needs *Allow sending e-mails*), else the page
   opens for you – and Frieda asks afterwards whether it worked there. One entry per sender site (shop@ and support@ of
   a shop are one newsletter). Two tabs keep them apart: *Subscribed* and *Unsubscribed*; one that still sends three days after
   unsubscribing comes back with a note and *Unsubscribe again*. Hiding (the eye) takes it off the list at once.
@@ -451,7 +451,7 @@ the mailbox, the activity and the contacts; nothing of it goes to an AI, and not
   last day to pick one up; the event `friedafetch_mail_package` also comes with `reminder: pickup_due` (the evening
   before the last day) and `reminder: late` (once). Under *Options → Parcels* you can enter your own free DHL API key
   (developer.dhl.com, “Shipment Tracking – Unified”): Frieda then asks DHL about every 30 minutes for the status of open
-  DHL parcels – only their tracking numbers go to DHL. Assistants get the tool `icloud_parcels` (“when does my parcel
+  DHL parcels – only their tracking numbers go to DHL. Assistants get the tool `mail_parcels` (“when does my parcel
   come?”, “where do I pick it up?”). With open DHL parcels and no key yet, the parcel list offers the live status
   (*Set up* with a link to the key, or *Not needed*). Saving a key asks DHL once whether it takes it: a refused key is
   said right there and not kept; the account keeps running (no restart) and the panel stays where it is. Below the list

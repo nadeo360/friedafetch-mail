@@ -27,8 +27,8 @@ Frieda Postfach ist der Teil, der **selbstständig handelt**:
 - **KI-Sortierung (optional, standardmäßig aus):** Eine KI deiner Wahl bewertet neue Mails – Kategorie, Wichtigkeit
   1–5 und eine kurze Begründung – und sortiert sie, wenn du es erlaubst, in Ordner. Siehe [KI-Sortierung](#ki-sortierung).
 - **Sensoren und Ereignisse** für Automationen: ungelesene Mails, Regeltreffer, Push-Status, wichtige Mails und KI-Nutzung; Ereignisse für jeden Regeltreffer und jede KI-Bewertung. Dazu ein Geburtstags-Sensor.
-- **KI-Tools** für die Regeln (`icloud_list_rules`, `icloud_create_rule`, …), `icloud_daily_overview` und den Tab
-  *Für dich* (`icloud_mail_for_you`, `icloud_add_proposed_event`); sie erscheinen bei den Frieda-Tools des Kontos,
+- **KI-Tools** für die Regeln (`mail_list_rules`, `mail_create_rule`, …), `mail_daily_overview` und den Tab
+  *Für dich* (`mail_for_you`, `calendar_add_proposed_event`); sie erscheinen bei den Frieda-Tools des Kontos,
   also in jedem MCP-Client und Sprachassistenten, der Frieda nutzt – frag Assist oder Claude „Was ist heute in meiner
   Mail wichtig?“ oder „Wer schuldet mir noch eine Antwort?“.
 
@@ -78,7 +78,7 @@ Auf Konten, die Frieda im Nur-Lesen-Modus betreibt, läuft nichts automatisch; P
   braucht Friedas Option „Löschen erlauben“; Anhänge werden vor dem Verschieben oder Löschen gespeichert und brauchen
   Friedas Anhang-Ordner (Frieda → Konfigurieren → Tools und Konto).
 - **Nur neue Mails** seit dem letzten Lauf werden automatisch verarbeitet. Der allererste Lauf setzt nur die
-  Ausgangsbasis. Für Bestandsmails gibt es das Panel oder `icloud_run_rules` mit `scope: "all"` (neueste 2000 Mails)
+  Ausgangsbasis. Für Bestandsmails gibt es das Panel oder `mail_run_rules` mit `scope: "all"` (neueste 2000 Mails)
   und `dry_run: true`.
 - **Gebündelte Ausführung:** Treffer werden pro Aktion gesammelt und in wenigen IMAP-Befehlen erledigt.
 - Friedas Leitplanken gelten: Kontingente, geschützte und verborgene Postfächer; jeder Lauf mit Treffern oder Fehlern
@@ -429,7 +429,7 @@ Aktivität und den Kontakten ermittelt; davon geht nichts an eine KI, und ohne d
   in denselben Ordner verschoben (oder gelöscht) hast und den noch keine Regel erledigt. *Regel anlegen* öffnet den
   Editor damit ausgefüllt.
 - **Abos** – Newsletter der letzten 30 Tage, die am seltensten gelesenen zuerst. *Abmelden* arbeitet wie Friedas
-  `icloud_unsubscribe`: Ein-Klick-Link, sonst die Abmelde-Mail (braucht *E-Mails senden erlauben*), sonst öffnet sich
+  `mail_unsubscribe`: Ein-Klick-Link, sonst die Abmelde-Mail (braucht *E-Mails senden erlauben*), sonst öffnet sich
   die Seite für dich – und Frieda fragt danach, ob es dort geklappt hat. Ein Eintrag pro Absender-Website (shop@ und
   support@ eines Shops sind ein Newsletter). Zwei Tabs trennen sie: *Abonniert* und *Abgemeldet*; einer, der drei Tage nach der
   Abmeldung noch schreibt, kommt mit Hinweis und *Erneut abmelden* zurück. Ausblenden (das Auge) nimmt ihn sofort von
@@ -488,7 +488,7 @@ Aktivität und den Kontakten ermittelt; davon geht nichts an eine KI, und ohne d
   und `reminder: late` (einmal). Unter *Optionen → Pakete* kannst du einen eigenen, kostenlosen DHL-API-Schlüssel
   eintragen (developer.dhl.com, „Shipment Tracking – Unified“): Frieda fragt dann etwa alle 30 Minuten bei DHL nach dem
   Status offener DHL-Pakete – nur deren Sendungsnummern gehen an DHL. Assistenten bekommen das Werkzeug
-  `icloud_parcels` („Wann kommt mein Paket?“, „Wo hole ich es ab?“). Gibt es offene DHL-Pakete und noch keinen
+  `mail_parcels` („Wann kommt mein Paket?“, „Wo hole ich es ab?“). Gibt es offene DHL-Pakete und noch keinen
   Schlüssel, bietet die Paketliste den Live-Status an (*Einrichten* mit Link zum Schlüssel oder *Nicht nötig*). Beim
   Speichern fragt Frieda DHL einmal, ob es den Schlüssel annimmt: Ein abgelehnter wird gleich dort genannt und nicht
   behalten; das Konto läuft weiter (kein Neustart), und das Panel bleibt, wo es ist. Unter der Liste sagt dann eine
