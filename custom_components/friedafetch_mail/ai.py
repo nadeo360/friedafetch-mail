@@ -74,6 +74,7 @@ KNOWN_AFTER = 3  # the AI rated a sender's mail this many times in a row the sam
 KNOWN_RECHECK = 10  # every so many local ratings of a sender, the AI looks again (a sender may change)
 MAX_SENDERS = 1000
 AI_TIMEOUT = 300  # seconds for one answer: a local model may take a minute, one that hangs must not stop the pass
+AI_ATTEMPTS = 2  # failed answers for one message before the sorting gives up on it and goes on with the next
 CONFIDENCE = ("high", "medium", "low")
 USAGE_DAYS = 31
 AUDIT_TOOL = "friedafetch_mail_ai_sort"
@@ -310,6 +311,8 @@ class AiSorter:
         self._hour = ""
         self._hour_count = 0
         self.last_error: str | None = None
+        self._failed: dict[tuple[str, int], int] = {}  # failed answers per message: one the AI cannot handle must
+        # not hold every later message back
         self.last_run: str | None = None
         # transparency: every transmission to an AI (and every mail held back) is logged locally
         self.usage_log: list[dict[str, Any]] = []
@@ -950,6 +953,13 @@ class AiSorter:
                     self._last_uid[MAILBOX] = max(self._last_uid.get(MAILBOX, 0), uid)
                 continue
             result = None if again else self._known_result(summary)
+            if result is None and not again and self._failed.get((mailbox, uid), 0) >= AI_ATTEMPTS:
+                # the AI failed on this message more than once: leave it unrated and go on with the next
+                report["errors"].append(f"Message {uid} left unrated: the AI failed {AI_ATTEMPTS} times on it")
+                self._failed.pop((mailbox, uid), None)
+                if advance:
+                    self._last_uid[MAILBOX] = max(self._last_uid.get(MAILBOX, 0), uid)
+                continue
             if result is not None:
                 report["local"] = report.get("local", 0) + 1
                 self._count_local()
@@ -965,9 +975,14 @@ class AiSorter:
                     self.last_error = str(err) or err.__class__.__name__
                     _LOGGER.warning("AI sorting failed for message %s: %s", uid, self.last_error)
                     report["errors"].append(self.last_error)
-                    break  # keep the uid for the next run
+                    if not again:
+                        self._failed[(mailbox, uid)] = self._failed.get((mailbox, uid), 0) + 1
+                        while len(self._failed) > 100:
+                            del self._failed[next(iter(self._failed))]
+                    break  # keep the uid for the next run (until AI_ATTEMPTS)
                 self._hour_count += 1
                 self.last_error = None
+                self._failed.pop((mailbox, uid), None)
                 self._learn(sender.get("email"), result["category"], result=result)
             event = result.pop("event", None)
             if self.is_vip is not None and self.is_vip(sender.get("email")):

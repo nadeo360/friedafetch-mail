@@ -207,6 +207,32 @@ async def test_limits_errors_and_corrections(hass: HomeAssistant) -> None:
         await sorter.async_set_categories([{"name": "other"}])
 
 
+async def test_a_message_the_ai_cannot_answer_does_not_hold_back_the_rest(hass: HomeAssistant) -> None:
+    entry = await _setup(hass, ai_enabled=True, ai_entity=AI_ENTITY)
+    sorter = entry.runtime_data.ai
+    sorter._last_uid["INBOX"] = 1
+    answer = SimpleNamespace(data={"category": "Notifications", "importance": 1, "reason": "automatic"})
+
+    async def generate(hass, **kwargs):
+        if "Hangs" in kwargs["instructions"]:
+            raise TimeoutError
+        return answer
+
+    summaries = AsyncMock(return_value=[_summary(2, subject="Hangs"), _summary(3)])
+    with (
+        patch(f"{MAIL}.async_search_uids", AsyncMock(return_value=[1, 2, 3])),
+        patch(f"{MAIL}.async_summaries", summaries),
+        patch(GENERATE, AsyncMock(side_effect=generate)),
+    ):
+        for _ in range(2):  # two passes try it, and stop there (uid 3 waits)
+            report = await sorter.async_process()
+            assert report["rated"] == 0 and "No answer from the AI" in report["errors"][0]
+            assert sorter._last_uid["INBOX"] == 1
+        report = await sorter.async_process()  # the third gives up on it and rates the next
+    assert report["rated"] == 1 and "left unrated" in report["errors"][0]
+    assert sorter._last_uid["INBOX"] == 3
+
+
 async def test_ai_unavailable_entity_is_an_error(hass: HomeAssistant) -> None:
     entry = await _setup(hass, ai_enabled=True, ai_entity="ai_task.gone")
     sorter = entry.runtime_data.ai
