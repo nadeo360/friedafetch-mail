@@ -89,7 +89,7 @@ async def async_setup_entry(
             update_interval=UPDATE_INTERVAL,
         )
         await coordinator.async_refresh()  # a failed first refresh must not block the extension
-        entities.append(BirthdaySensor(coordinator, entry, link.label))
+        entities.append(BirthdaySensor(coordinator, entry, link.name or link.label))
 
     async_add_entities(entities)
 
