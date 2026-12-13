@@ -136,6 +136,7 @@ const store = {
 };
 const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; // a local day, as the backend counts them
 const FOLD_WIDTH = 560; // px of the list's frame from which list and mail sit side by side (a folding phone opened)
+const SETUP_HREF = "/config/integrations/dashboard/add?domain=friedafetch_mail"; // Home Assistant's "add" dialog
 const SHORT_WIDE = "(max-height: 700px) and (min-width: 761px)"; // the tabs move into the title row
 const SWIPE_AT = 80; // px a mail in the list is swiped before it acts
 const ASSIST_ROUNDS = 5; // rounds of the category assistant, then the proposal is edited by hand
@@ -409,7 +410,8 @@ class FriedaPostfachPanel extends HTMLElement {
   async _init() {
     this._render();
     try {
-      const [{ accounts, version }] = await Promise.all([this._ws({ type: "friedafetch_mail/accounts" }), this._layout.load(this._hass)]);
+      const [{ accounts, version, available }] = await Promise.all([this._ws({ type: "friedafetch_mail/accounts" }), this._layout.load(this._hass)]);
+      this._s.available = available || [];
       this._s.serverVersion = version || null;
       this._s.accounts = accounts;
       const linked = this._linkedAccount();
@@ -1894,7 +1896,8 @@ class FriedaPostfachPanel extends HTMLElement {
   }
 
   async _loadAccounts() {
-    const { accounts, version } = await this._ws({ type: "friedafetch_mail/accounts" });
+    const { accounts, version, available } = await this._ws({ type: "friedafetch_mail/accounts" });
+    this._s.available = available || [];
     this._s.serverVersion = version || null;
     this._s.accounts = accounts;
     if (!accounts.some((a) => a.entry_id === this._s.entryId)) this._s.entryId = accounts[0]?.entry_id || null;
@@ -2462,7 +2465,8 @@ class FriedaPostfachPanel extends HTMLElement {
   _renderAccounts() {
     const t = this.t;
     const s = this._s;
-    if (s.accounts.length < 2) return "";
+    const pending = W.navigate ? (s.available || []).map((x) => ({ id: x.entry_id, name: x.name, provider: x.provider })) : [];
+    if (s.accounts.length < 2 && !pending.length) return "";
     const segs = s.accounts
       .map((a) => {
         const on = a.entry_id === s.entryId;
@@ -2482,7 +2486,7 @@ class FriedaPostfachPanel extends HTMLElement {
         { icon: "filter-outline", text: fmt(t.accountRules, a.rules_total, a.rules_enabled) },
       ];
       const list = s.accounts.map((x) => ({ id: x.entry_id, name: x.name || x.label, provider: x.provider }));
-      return W.accountBar(list, s.entryId, facts, t.accounts);
+      return W.accountBar(list, s.entryId, facts, t.accounts, pending, SETUP_HREF, t.accountSetUp);
     }
     const facts = a
       ? [a.apple_id || a.title, m ? `${m.ic} ${m.title}` : "", fmt(t.accountRules, a.rules_total, a.rules_enabled)].filter(Boolean)
@@ -4700,6 +4704,7 @@ class FriedaPostfachPanel extends HTMLElement {
         },
         test: () => this._run("all", true, [el.dataset.id]),
         "ai-run": () => this._aiRun(),
+        nav: () => W.navigate?.(el.dataset.href),
         "aiu-clear": () => this._aiUsageClear(),
         "ai-clear": () => this._aiClear(),
         "ai-cat-new": () => {

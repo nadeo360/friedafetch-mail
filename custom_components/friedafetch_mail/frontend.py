@@ -239,7 +239,15 @@ async def ws_accounts(hass: HomeAssistant, connection: websocket_api.ActiveConne
                 "attachments": link.clients.attachments is not None,
             }
         )
-    connection.send_result(msg["id"], {"accounts": accounts, "version": hass.data.get(DATA_VERSION)})
+    try:
+        from custom_components.friedafetch.accounts import accounts_without  # noqa: PLC0415 - Frieda 3.0
+
+        available = accounts_without(hass, DOMAIN)  # Frieda accounts without Frieda Postfach: "set up" in the panel
+    except ImportError:
+        available = []
+    connection.send_result(
+        msg["id"], {"accounts": accounts, "available": available, "version": hass.data.get(DATA_VERSION)}
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/mailboxes", vol.Optional("entry_id"): str})

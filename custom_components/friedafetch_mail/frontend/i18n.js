@@ -192,6 +192,7 @@ export const I18N = {
     aUnflag: "Markierung weg",
     loading: "Lade …",
     noAccount: "Kein Konto eingerichtet oder Mail-Werkzeuge deaktiviert.",
+    accountSetUp: "Einrichten",
     fields: { from: "Absender", to: "Empfänger", cc: "Kopie", subject: "Betreff", any: "irgendwo" },
     ops: {
       contains: "enthält",
@@ -1076,6 +1077,7 @@ export const I18N = {
     aUnflag: "unflagged",
     loading: "Loading …",
     noAccount: "No account configured or mail tools disabled.",
+    accountSetUp: "Set up",
     fields: { from: "Sender", to: "Recipient", cc: "Cc", subject: "Subject", any: "anywhere" },
     ops: {
       contains: "contains",

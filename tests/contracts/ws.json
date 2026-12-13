@@ -32,6 +32,7 @@
     "title": "str"
    }
   ],
+  "available": [],
   "version": "str"
  },
  "friedafetch_mail/activity/list": {
