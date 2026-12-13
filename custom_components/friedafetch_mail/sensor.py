@@ -113,7 +113,7 @@ class _StatusSensor(SensorEntity):
         self._link = link
         self._attr_translation_key = self.key
         self._attr_unique_id = f"{entry.entry_id}_{self.key}"
-        self._attr_device_info = _device(entry, link.label)
+        self._attr_device_info = _device(entry, link.name or link.label)
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(
@@ -137,7 +137,7 @@ class UnreadSensor(CoordinatorEntity[DataUpdateCoordinator[int]], SensorEntity):
         super().__init__(coordinator)
         self._link = link
         self._attr_unique_id = f"{entry.entry_id}_unread_inbox"
-        self._attr_device_info = _device(entry, link.label)
+        self._attr_device_info = _device(entry, link.name or link.label)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

@@ -215,6 +215,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
         core_entry_id=core.entry_id,
         clients=clients,
         label=account_label(core),
+        name=_display_name(hass, core),
         apple_id=core.data[CONF_APPLE_ID],
         rules=rules,
         extension=extension,
@@ -675,3 +676,12 @@ def _parse_clock(value: Any) -> tuple[int, int] | None:
     if not (0 <= hour <= 23 and 0 <= minute <= 59):
         return None
     return hour, minute
+
+
+def _display_name(hass: HomeAssistant, core: ConfigEntry) -> str:
+    """The account's name for people, from Frieda (3.0); with an older Frieda the account label."""
+    try:
+        from custom_components.friedafetch.accounts import display_name  # noqa: PLC0415
+    except ImportError:
+        return core.title
+    return display_name(hass, core)
