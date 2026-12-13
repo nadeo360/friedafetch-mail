@@ -421,7 +421,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
     entry.async_on_unload(async_track_time_change(hass, _weekly, hour=weekly[0], minute=weekly[1], second=30))
 
     async def _rerated(report: dict[str, Any]) -> None:
-        await rules.async_record_ai("rerate", report)  # the re-rating shows up under Runs as well
+        await rules.async_record_ai(report.get("trigger") or "rerate", report)  # shows up under Runs as well
 
     sorter.on_batch_done = _rerated
     entry.async_on_unload(sorter.cancel_rerate)

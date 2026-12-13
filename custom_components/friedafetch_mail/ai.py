@@ -644,20 +644,24 @@ class AiSorter:
         return report
 
     async def async_rate_latest(self, count: int = 10) -> dict[str, Any]:
-        """Rate the newest inbox mails that have no rating yet (explicit request from the panel)."""
-        report = self._report("manual")
+        """Rate the newest inbox mails that have no rating yet (explicit request from the panel).
+
+        Runs in the background like a re-rating: with a local model one mail takes about a minute, so the panel
+        shows the progress (and can cancel) instead of waiting minutes for an answer.
+        """
         if not self.settings["active"]:
             raise AiSortError("AI sorting is off or no AI entity is selected (options of Frieda Postfach)")
         await self.async_load()
         async with self._lock:
             uids = await self._mail.async_search_uids(MAILBOX, ["ALL"])
-            rated = {(r.get("mailbox"), r.get("uid")) for r in self.ratings}
-            todo = [u for u in sorted(uids, reverse=True) if (MAILBOX, u) not in rated][
-                : max(1, min(count, MAX_MANUAL))
-            ]
-            await self._rate(sorted(todo), report, advance=False)
-            await self._finish(report)
-        return report
+        rated = {(r.get("mailbox"), r.get("uid")) for r in self.ratings}
+        todo = [u for u in sorted(uids, reverse=True) if (MAILBOX, u) not in rated][: max(1, min(count, MAX_MANUAL))]
+        if not todo:
+            return {"started": False, "total": 0}
+        await self.async_start_rerate(
+            [{"mailbox": MAILBOX, "uid": u} for u in sorted(todo)], apply=True, again=False, kind="latest"
+        )
+        return {"started": True, "total": len(todo)}
 
     # ---------------------------------------------------------- re-rating
     def batch_status(self) -> dict[str, Any] | None:
@@ -668,7 +672,9 @@ class AiSorter:
         status["cancelling"] = bool(self._batch["cancel"]) and self._batch["state"] in ("running", "waiting")
         return status
 
-    async def async_start_rerate(self, items: list[dict[str, Any]], *, apply: bool) -> dict[str, Any]:
+    async def async_start_rerate(
+        self, items: list[dict[str, Any]], *, apply: bool, again: bool = True, kind: str = "rerate"
+    ) -> dict[str, Any]:
         """Rate chosen messages again with the current categories, one AI call each, in the background.
 
         items: {message_id, mailbox, uid, applied} – the message is looked up where it was rated, or by its
@@ -677,7 +683,7 @@ class AiSorter:
         if not self.settings["active"]:
             raise AiSortError("AI sorting is off or no AI entity is selected (options of Frieda Postfach)")
         if self._batch is not None and self._batch["state"] in ("running", "waiting"):
-            raise AiSortError("A re-rating is already running")
+            raise AiSortError("A rating run is already going on; wait for it or cancel it")
         await self.async_load()
         todo: list[dict[str, Any]] = []
         keys: set[Any] = set()
@@ -689,6 +695,7 @@ class AiSorter:
         if not todo:
             raise AiSortError("No messages chosen")
         self._batch = {
+            "kind": kind,  # rerate: chosen mails again; latest: the newest unrated mails
             "state": "running",  # running | waiting (for the hourly limit) | done | cancelled
             "total": len(todo),
             "done": 0,
@@ -703,7 +710,7 @@ class AiSorter:
             "resume_at": None,  # while waiting: when the next hour frees the limit
             "cancel": False,
         }
-        self._hass.async_create_background_task(self._run_rerate(todo), "frieda_postfach_rerate")
+        self._hass.async_create_background_task(self._run_rerate(todo, again=again), "frieda_postfach_rerate")
         async_notify(self._hass, self._entry_id, "ai")
         return self.batch_status() or {}
 
@@ -715,10 +722,10 @@ class AiSorter:
                 self._stop.set()  # the answer in progress is not waited for
             async_notify(self._hass, self._entry_id, "ai")
 
-    async def _run_rerate(self, todo: list[dict[str, Any]]) -> None:
+    async def _run_rerate(self, todo: list[dict[str, Any]], *, again: bool = True) -> None:
         batch = self._batch
         assert batch is not None  # noqa: S101 - set by async_start_rerate
-        report = self._report("rerate")
+        report = self._report("rerate" if again else "manual")
         stop = self._stop = asyncio.Event()
         if batch["cancel"]:
             stop.set()
@@ -739,7 +746,7 @@ class AiSorter:
                             batch["missing"] += 1
                         else:
                             await self._rate(
-                                [found[1]], report, advance=False, mailbox=found[0], apply=batch["apply"], again=True
+                                [found[1]], report, advance=False, mailbox=found[0], apply=batch["apply"], again=again
                             )
                     finally:
                         self._lock.release()

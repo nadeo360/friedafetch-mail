@@ -11,6 +11,7 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util.hass_dict import HassKey
@@ -191,13 +192,32 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     connection.send_result(msg["id"])
 
 
+def _display_names(hass: HomeAssistant, entries: list[ConfigEntry]) -> dict[str, str]:
+    """What the panel calls each account: the name the user gave its device, else its account label from the
+    options, else its provider ("Gmail"); the address is added only where two accounts would look alike."""
+    devices = dr.async_get(hass)
+    names: dict[str, str] = {}
+    for entry in entries:
+        link = entry.runtime_data
+        device = devices.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+        given = (device.name_by_user if device else None) or str(link.clients.options.get("account_label") or "")
+        names[entry.entry_id] = given.strip() or str(getattr(link.clients, "provider_name", "") or link.label)
+    for entry in entries:
+        name = names[entry.entry_id]
+        if sum(1 for n in names.values() if n == name) > 1:
+            names[entry.entry_id] = f"{name} · {entry.runtime_data.apple_id}"
+    return names
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/accounts"})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_accounts(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Accounts with Frieda Postfach and their rule statistics."""
     accounts = []
-    for entry in _entries(hass):
+    entries = _entries(hass)
+    names = _display_names(hass, entries)
+    for entry in entries:
         link = entry.runtime_data
         rule_list = await link.rules.async_list()
         core_opts = link.clients.options
@@ -207,6 +227,8 @@ async def ws_accounts(hass: HomeAssistant, connection: websocket_api.ActiveConne
                 "entry_id": entry.entry_id,
                 "core_entry_id": link.core_entry_id,  # Frieda's account (links from its change log)
                 "label": link.label,
+                "name": names[entry.entry_id],
+                "provider": str(getattr(link.clients, "provider", "icloud")),
                 "apple_id": link.apple_id,
                 "title": link.apple_id,
                 "mail_enabled": bool(core_opts.get(CONF_ENABLE_MAIL, DEFAULT_ENABLE_MAIL)),
@@ -599,10 +621,8 @@ async def ws_ai_apply(hass: HomeAssistant, connection: websocket_api.ActiveConne
 async def ws_ai_run(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Rate the newest unrated inbox mails now (only when AI sorting is switched on)."""
     sorter = _sorter(hass, msg.get("entry_id"))
-    report = await sorter.async_rate_latest(int(msg.get("count") or 10))
-    entry = _entry(hass, msg.get("entry_id"))
-    await entry.runtime_data.rules.async_record_ai("manual", report)  # shows up under Runs as well
-    connection.send_result(msg["id"], {"report": report, **_ai_payload(sorter)})
+    started = await sorter.async_rate_latest(int(msg.get("count") or 10))  # runs in the background
+    connection.send_result(msg["id"], {"run": started, **_ai_payload(sorter)})
 
 
 @websocket_api.websocket_command(

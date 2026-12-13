@@ -490,10 +490,9 @@ class FriedaPostfachPanel extends HTMLElement {
   // --------------------------------------------------------------- AI sorting
   async _aiRun() {
     await this._call(async () => {
-      const res = await this._ws({ type: "friedafetch_mail/ai/run", entry_id: this._s.entryId, count: 10 });
-      this._s.ai = res;
-      this._s.notice = fmt(this.t.aiRated, res.report?.rated ?? 0);
-      if (res.report?.errors?.length) this._s.error = res.report.errors.join("; ");
+      const { run, ...ai } = await this._ws({ type: "friedafetch_mail/ai/run", entry_id: this._s.entryId, count: 10 });
+      this._s.ai = ai; // the progress shows as a bar; rated mails appear in the activity one by one
+      if (!run?.started) this._s.notice = this.t.aiNothingNew;
     });
   }
 
@@ -1557,22 +1556,23 @@ class FriedaPostfachPanel extends HTMLElement {
     const t = this.t;
     const b = ai.batch;
     if (!b) return "";
+    const L = b.kind === "latest";
     // "Cancel" shows at once; the backend stops without waiting for the AI's answer
     const cancelBtn = b.cancelling
       ? `<button class="secondary small" disabled>${esc(t.rerateCancelling)}</button>`
       : `<button class="secondary small" data-action="rerate-cancel">${esc(t.rerateCancel)}</button>`;
     if (b.state === "waiting") {
       const pct = b.total ? Math.round((b.done / b.total) * 100) : 0;
-      return `<div class="batch wait" role="status">${ico("timer-sand")}<div class="bt"><strong>${esc(fmt(t.rerateWaiting, b.done, b.total))}</strong><span class="muted">${esc(fmt(t.rerateWaitingSub, fmtClock(b.resume_at)))}</span><div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div></div>${cancelBtn}</div>`;
+      return `<div class="batch wait" role="status">${ico("timer-sand")}<div class="bt"><strong>${esc(fmt(L ? t.latestWaiting : t.rerateWaiting, b.done, b.total))}</strong><span class="muted">${esc(fmt(t.rerateWaitingSub, fmtClock(b.resume_at)))}</span><div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div></div>${cancelBtn}</div>`;
     }
     if (b.state === "running") {
       const pct = b.total ? Math.round((b.done / b.total) * 100) : 0;
-      return `<div class="batch"><span class="spinner" aria-hidden="true"></span><div class="bt"><strong>${esc(fmt(t.rerateRunning, b.done, b.total))}</strong><div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div></div>${cancelBtn}</div>`;
+      return `<div class="batch"><span class="spinner" aria-hidden="true"></span><div class="bt"><strong>${esc(fmt(L ? t.latestRunning : t.rerateRunning, b.done, b.total))}</strong><div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div></div>${cancelBtn}</div>`;
     }
     const age = Date.now() - (parseTime(b.finished)?.getTime() || 0);
     // closed by the user: remembered per user in Home Assistant, so it stays closed after reopening the panel
     if (this._s.batchHidden === b.started || this._layout.opt("batch", "hidden", null) === b.started || age > 30 * 60000) return "";
-    const head = { cancelled: t.rerateCancelled, limit: t.rerateLimit }[b.state] || t.rerateDone;
+    const head = { cancelled: t.rerateCancelled, limit: t.rerateLimit }[b.state] || (L ? t.latestDone : t.rerateDone);
     const parts = [
       fmt(t.rerateRated, b.rated),
       b.held ? fmt(t.rerateHeld, b.held) : "",
@@ -1889,7 +1889,7 @@ class FriedaPostfachPanel extends HTMLElement {
     await this._call(async () => {
       await this._ws({ type: "friedafetch_mail/rules/create", entry_id: targetEntryId, rule: data });
       await this._loadAccounts();
-      this._s.notice = this.t.copied.replace("{0}", target.label);
+      this._s.notice = this.t.copied.replace("{0}", target.name || target.label);
     });
   }
 
@@ -2463,21 +2463,21 @@ class FriedaPostfachPanel extends HTMLElement {
     const t = this.t;
     const s = this._s;
     if (s.accounts.length < 2) return "";
-    const tabs = s.accounts
+    const segs = s.accounts
       .map((a) => {
-        const active = a.entry_id === s.entryId;
-        const m = this._mode(a, a.automation);
-        return `<button class="tab ${active ? "active" : ""}" data-action="account" data-id="${esc(a.entry_id)}" aria-pressed="${active}">
-          <span class="label"><span class="dot ${a.rules_enabled ? "" : "off"}"></span>${esc(a.label)}</span>
-          <span class="meta">${esc(a.apple_id || a.title)}</span>
-          <span class="meta">${esc(m.ic)} ${esc(m.title)}</span>
-          <span class="meta">${esc(fmt(t.accountRules, a.rules_total, a.rules_enabled))} · ${esc(fmt(t.accountHits, a.hits))}</span>
-        </button>`;
+        const on = a.entry_id === s.entryId;
+        return `<button class="seg acc-seg ${on ? "on" : ""}" data-action="account" data-id="${esc(a.entry_id)}" aria-pressed="${on}">
+          <span class="acc-av" data-p="${esc(a.provider || "")}" aria-hidden="true">${esc((a.name || a.label || "?").trim().charAt(0).toUpperCase())}</span>${esc(a.name || a.label)}</button>`;
       })
       .join("");
-    return `<div class="card"><div class="chead"><h2>${esc(t.accounts)}</h2><span class="muted">${s.accounts.length}</span></div>
-      <div class="tabs">${tabs}</div>
-      <p class="muted" style="margin:10px 0 0">${esc(t.switchHint)}</p></div>`;
+    const a = s.accounts.find((x) => x.entry_id === s.entryId);
+    const m = a ? this._mode(a, a.automation) : null;
+    const facts = a
+      ? [a.apple_id || a.title, m ? `${m.ic} ${m.title}` : "", fmt(t.accountRules, a.rules_total, a.rules_enabled)].filter(Boolean)
+      : [];
+    return `<div class="acc-bar" role="group" aria-label="${esc(t.accounts)}">
+      <div class="segs">${segs}</div>
+      <span class="acc-facts muted">${facts.map((f) => `<span>${esc(f)}</span>`).join("")}</span></div>`;
   }
 
   // Rules as a compact table. The order decides which rule acts first, so it is shown and not sortable.
@@ -2530,7 +2530,7 @@ class FriedaPostfachPanel extends HTMLElement {
             ${item("test", r.id, "play-outline", t.testRuleHint, s.busy ? "disabled" : "")}
             ${item("up", r.id, "arrow-up", t.up, i === 0 || sorted ? "disabled" : "")}
             ${item("down", r.id, "arrow-down", t.down, i === s.rules.length - 1 || sorted ? "disabled" : "")}
-            ${others.map((a) => item("copy-to", r.id, "content-copy", fmt(t.copyToAccount, a.label), `data-target="${esc(a.entry_id)}"`)).join("")}
+            ${others.map((a) => item("copy-to", r.id, "content-copy", fmt(t.copyToAccount, a.name || a.label), `data-target="${esc(a.entry_id)}"`)).join("")}
             <hr>
             ${item("delete", r.id, "delete-outline", t.remove, "", "danger-item")}
           </div></details>`;
@@ -4296,7 +4296,7 @@ class FriedaPostfachPanel extends HTMLElement {
       </div></details>`;
     const rulesHtml = `
       <div class="card">
-        <div class="chead"><h2>${esc(t.rules)}${s.accounts.length > 1 && acc ? ` <span class="chip">${esc(acc.label)}</span>` : ""}</h2>
+        <div class="chead"><h2>${esc(t.rules)}${s.accounts.length > 1 && acc ? ` <span class="chip">${esc(acc.name || acc.label)}</span>` : ""}</h2>
           ${s.rules.length ? runMenu : ""}
           <button class="round" data-action="new" ${s.editing ? "disabled" : ""} title="${esc(t.newRule)}" aria-label="${esc(t.newRule)}">+</button></div>
         <div class="mode ${m.cls}"><span class="ic" aria-hidden="true">${esc(m.ic)}</span><span class="tx"><strong>${esc(m.title)}</strong>${m.sub ? `<span class="muted">${esc(m.sub)}</span>` : ""}</span></div>

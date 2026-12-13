@@ -606,9 +606,20 @@ export function install({ data, q }) {
       return structuredClone(ai);
     }
     if (m.type === "friedafetch_mail/ai/run") {
-      await wait(800);
-      ai.status.used_this_hour += 1;
-      return structuredClone({ report: { trigger: "manual", rated: 1, applied: 0, skipped: 0, errors: [], items: [] }, ...ai });
+      // like the backend: answers at once and rates the newest mails in the background, one per tick
+      ai.batch = { kind: "latest", state: "running", cancelling: false, total: 3, done: 0, rated: 0, held: 0, missing: 0, applied: 0, errors: [], apply: true, started: new Date().toISOString(), finished: null, resume_at: null };
+      const tick = () => {
+        const b = ai.batch;
+        if (b.state !== "running") return;
+        b.done += 1;
+        b.rated += 1;
+        ai.status.used_this_hour += 1;
+        if (b.done >= b.total) Object.assign(b, { state: "done", finished: new Date().toISOString() });
+        live("ai");
+        if (b.state === "running") setTimeout(tick, Number(q.get("tick") || 1200));
+      };
+      setTimeout(tick, Number(q.get("tick") || 1200));
+      return structuredClone({ run: { started: true, total: 3 }, ...ai });
     }
     if (m.type === "friedafetch_mail/ai/clear") {
       ai.ratings = [];

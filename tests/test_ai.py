@@ -238,12 +238,19 @@ async def test_websocket_ai(hass: HomeAssistant, hass_ws_client) -> None:
     answer = SimpleNamespace(data={"category": "Wichtig", "importance": 4, "reason": "Frage"})
     with (
         patch(f"{MAIL}.async_search_uids", AsyncMock(return_value=[5, 6])),
-        patch(f"{MAIL}.async_summaries", AsyncMock(return_value=[_summary(5), _summary(6)])),
+        patch(f"{MAIL}.async_summaries", AsyncMock(side_effect=lambda _box, uids, **_: [_summary(u) for u in uids])),
         patch(GENERATE, AsyncMock(return_value=answer)),
     ):
         await ws.send_json({"id": 3, "type": "friedafetch_mail/ai/run", "count": 5})
+        started = (await ws.receive_json())["result"]
+        # answers at once and rates in the background, with progress like a re-rating
+        assert started["run"] == {"started": True, "total": 2}
+        assert started["batch"]["kind"] == "latest"
+        await hass.async_block_till_done(wait_background_tasks=True)
+        await ws.send_json({"id": 4, "type": "friedafetch_mail/ai"})
         result = (await ws.receive_json())["result"]
-    assert result["report"]["rated"] == 2 and result["ratings"][0]["category"] == "Wichtig"
+    assert result["batch"]["state"] == "done" and result["batch"]["rated"] == 2
+    assert result["ratings"][0]["category"] == "Wichtig"
     # "rate newest" also shows up under Runs, as an AI-only pass
     await ws.send_json({"id": 30, "type": "friedafetch_mail/rules/history"})
     runs = (await ws.receive_json())["result"]["runs"]

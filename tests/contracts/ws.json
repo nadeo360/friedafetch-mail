@@ -21,6 +21,8 @@
     "label": "str",
     "last_run": "null",
     "mail_enabled": "bool",
+    "name": "str",
+    "provider": "str",
     "read_only": "bool",
     "rules_auto": "bool",
     "rules_enabled": "num",

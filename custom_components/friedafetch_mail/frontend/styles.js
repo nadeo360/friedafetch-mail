@@ -85,6 +85,18 @@ export const STYLE = `
   .actionsbar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   .actionsbar button { border-radius: 18px; padding: 8px 18px; }
   .actionsbar button.ib { justify-content: center; }
+  .acc-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 14px; }
+  .acc-bar .segs { margin: 0; }
+  button.seg.acc-seg { padding: 5px 12px 5px 6px; font-size: 14px; }
+  .acc-av { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 600; color: #fff; background: var(--secondary-text-color); }
+  .acc-av[data-p="icloud"] { background: #3d8bfd; }
+  .acc-av[data-p="gmail"] { background: #d9534f; }
+  .acc-av[data-p="telekom"] { background: #e20074; }
+  .acc-av[data-p="gmx"], .acc-av[data-p="webde"] { background: #1c449b; }
+  .acc-av[data-p="posteo"] { background: #5e9c3a; }
+  .acc-av[data-p="mailbox_org"] { background: #2f6f8f; }
+  .acc-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; min-width: 0; }
+  .acc-facts span { overflow-wrap: anywhere; }
   .tab .label .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--success-color, #43a047); display: inline-block; }
   .tab .label .dot.off { background: var(--secondary-text-color); }
   .tab .badges { display: flex; gap: 6px; flex-wrap: wrap; }
