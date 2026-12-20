@@ -2242,10 +2242,11 @@ class FriedaPostfachPanel extends HTMLElement {
       title = t[`tlActed_${e.action}`] || e.action;
       sub = e.mailbox && ["archive", "inbox", "trash", "return"].includes(e.action) ? this._folderName(e.mailbox) : "";
     } else if (e.kind === "corrected") {
-      icon = e.by === "move" ? "folder-move-outline" : e.by === "confirm" ? "check-circle-outline" : "pencil-outline";
+      const same = e.by === "confirm" || (e.by === "assistant" && e.before === e.after);
+      icon = e.by === "move" ? "folder-move-outline" : e.by === "assistant" ? "robot-outline" : same ? "check-circle-outline" : "pencil-outline";
       tone = "you";
-      title = e.by === "move" ? t.tlCorrectedByMove : e.by === "confirm" ? t.tlConfirmed : t.tlCorrected;
-      sub = e.by === "confirm" ? cat(e.after) : fmt(t.tlCorrectedSub, cat(e.before), cat(e.after));
+      title = e.by === "move" ? t.tlCorrectedByMove : e.by === "assistant" ? (same ? t.tlConfirmedByAssistant : t.tlCorrectedByAssistant) : same ? t.tlConfirmed : t.tlCorrected;
+      sub = same ? cat(e.after) : fmt(t.tlCorrectedSub, cat(e.before), cat(e.after));
     } else if (e.kind === "event_proposed") {
       icon = "calendar-clock";
       tone = "ai";

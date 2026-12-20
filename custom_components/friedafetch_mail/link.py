@@ -18,6 +18,13 @@ class MailExtension:
     rules: RuleEngine
     tool_classes: list = field(default_factory=lambda: list(TOOL_CLASSES))
     insights: Any | None = None  # insights.Insights ("For you"), read by its tools
+    categories: Any | None = None  # categories.MailCategories (AI sorting), read by Frieda's mail tools
+
+    @property
+    def mail_categories(self) -> Any | None:
+        """The AI categories for Frieda's mail_search and mail_get (Frieda 3.2): only while the AI sorting is on."""
+        cats = self.categories
+        return cats if cats is not None and cats.active else None
 
     def rule_matcher(self, mailbox: str) -> Callable[[dict[str, Any]], str | None]:
         """Name of the first enabled rule that matches a message summary (used by mail_stats)."""

@@ -282,6 +282,7 @@ class Insights:
         self._loaded = False
         self._lock = asyncio.Lock()
         self.sorter: Any | None = None  # ai.AiSorter (ratings for the week, corrections, notified mails)
+        self.categories: Any | None = None  # categories.MailCategories: the category of a line, for the tools
         self.rules: Any | None = None  # rules.RuleEngine (rule suggestions skip covered senders)
         self.dismissed: dict[str, list[str]] = {}
         self.hidden: list[dict[str, Any]] = []  # dismissed items kept whole for their own "Undo"
@@ -2278,13 +2279,16 @@ class Insights:
             vip = bool(item.get("vip")) or self.vip_now(item.get("from"))
             if not vip and int(ai.get("importance") or 0) < threshold:
                 continue
+            category = self.categories.describe_item(item) if self.categories is not None else None
             out.append(
                 {
                     "from": item.get("name") or item.get("from") or "",
                     "subject": item.get("subject") or "",
                     "time": item.get("time"),
                     "folder": state.get("mailbox"),
-                    "category": ai.get("category"),
+                    "uid": state.get("uid"),
+                    # name, how it was set (ai, known_sender, rule, correction) and the AI's confidence
+                    "category": category or ({"name": ai["category"]} if ai.get("category") else None),
                     "importance": ai.get("importance"),
                     "important_sender": vip,
                 }

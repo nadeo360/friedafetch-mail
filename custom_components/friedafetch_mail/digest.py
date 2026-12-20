@@ -62,7 +62,11 @@ def _lang(hass: HomeAssistant) -> str:
 
 
 async def async_collect(
-    hass: HomeAssistant, clients: Any, rules: Any | None = None, now: datetime | None = None
+    hass: HomeAssistant,
+    clients: Any,
+    rules: Any | None = None,
+    now: datetime | None = None,
+    categories: Any | None = None,
 ) -> dict[str, Any]:
     """Gather the facts for the overview (each part is optional and fails soft).
 
@@ -77,12 +81,18 @@ async def async_collect(
             unread = await clients.mail.async_search(
                 "INBOX", unseen_only=True, since=now - timedelta(days=1), limit=MAX_UNREAD
             )
+            if categories is not None:  # the AI category of each mail (for the assistant's tool)
+                try:
+                    categories.annotate(unread)
+                except Exception as err:  # noqa: BLE001 - the overview comes without categories then
+                    _LOGGER.debug("Overview: categories failed: %s", err)
             data["unread"] = [
                 {
                     "from": (m.get("from") or [{}])[0].get("name") or (m.get("from") or [{}])[0].get("email"),
                     "email": (m.get("from") or [{}])[0].get("email") or "",
                     "subject": m.get("subject"),
                     "newsletter": m.get("newsletter", False),
+                    **({"uid": m.get("uid"), "category": m.get("category")} if categories is not None else {}),
                 }
                 for m in unread
             ]

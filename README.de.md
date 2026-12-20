@@ -29,7 +29,8 @@ Frieda Postfach ist der Teil, der **selbstständig handelt**:
   1–5 und eine kurze Begründung – und sortiert sie, wenn du es erlaubst, in Ordner. Siehe [KI-Sortierung](#ki-sortierung).
 - **Sensoren und Ereignisse** für Automationen: ungelesene Mails, Regeltreffer, Push-Status, wichtige Mails und KI-Nutzung; Ereignisse für jeden Regeltreffer und jede KI-Bewertung. Dazu ein Geburtstags-Sensor.
 - **KI-Tools** für die Regeln (`mail_list_rules`, `mail_create_rule`, …), `mail_daily_overview` und den Tab
-  *Für dich* (`mail_for_you`, `calendar_add_proposed_event`); sie erscheinen bei den Frieda-Tools des Kontos,
+  *Für dich* (`mail_for_you`, `calendar_add_proposed_event`) und die Kategorien der KI-Sortierung
+  (`mail_list_categories`, `mail_correct_category`); sie erscheinen bei den Frieda-Tools des Kontos,
   also in jedem MCP-Client und Sprachassistenten, der Frieda nutzt – frag Assist oder Claude „Was ist heute in meiner
   Mail wichtig?“ oder „Wer schuldet mir noch eine Antwort?“.
 
@@ -336,6 +337,16 @@ Korrigierst du eine, verschwindet sie aus der Ansicht.
 zeigt, wie viele dort landen, wo du sie hingelegt hast, und welche noch daneben liegen. Für den Vergleich von Modellen
 lässt sich eine andere KI-Entität wählen. Nichts wird gespeichert oder verändert; die Prüfung zählt aufs Stundenlimit,
 der Killswitch gilt.
+
+**Für deinen Assistenten:** Solange die KI-Sortierung an ist, zeigen Friedas `mail_search`, `mail_get` und
+`mail_daily_overview` (und die wichtigen Mails von `mail_for_you`) die Kategorie jeder Mail: Name, wie sie zustande kam
+(`ai`, `known_sender`, `rule` für eine Regel, die sie in den Ordner der Kategorie verschoben hat, `correction`) und wie
+sicher die KI war. `mail_search` nimmt `category` (zusammen mit `since`, `before` und den anderen Filtern) und sucht
+dann in allen Ordnern, in denen Mails dieser Kategorie liegen – für Fragen wie „Was wurde seit gestern verschickt?“.
+`mail_list_categories` listet die Kategorien mit Beschreibung, Aktionen und bisheriger Treffsicherheit, damit dir ein
+Assistent ein paar Tage beim Prüfen der Sortierung hilft, bevor du die Aktionen einschaltest; `mail_correct_category`
+meldet eine falsche Kategorie (oder bestätigt eine richtige) und zählt wie eine Korrektur im Panel, ohne die Mail zu
+verschieben. Die Kategorie in `mail_search` und `mail_get` braucht Frieda 3.2.
 
 **Mit Frieda beschreiben:** Neben **+** für eine neue Kategorie öffnet *Mit Frieda beschreiben* ein kurzes Gespräch:
 Du sagst in eigenen Worten, welche Mails dazugehören und was mit ihnen passieren soll, und die gewählte KI-Entität
