@@ -167,6 +167,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
 
     from .activity import ActivityLog  # noqa: PLC0415
     from .ai import AiSorter  # noqa: PLC0415
+    from .categories import MailCategories  # noqa: PLC0415
     from .digest import async_send_digest  # noqa: PLC0415
     from .frontend import async_setup_frontend  # noqa: PLC0415
     from .health import Health  # noqa: PLC0415
@@ -337,6 +338,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostfachConfigEntry) -> 
     for_you.sorter, for_you.rules = sorter, rules
     for_you.account = link.label
     link.insights = extension.insights = for_you
+    extension.categories = for_you.categories = MailCategories(activity, sorter)
     link.health = Health(hass, entry.entry_id, link, throttle)
     sorter.is_vip = for_you.vip_now
     sorter.on_event = for_you.add_proposal

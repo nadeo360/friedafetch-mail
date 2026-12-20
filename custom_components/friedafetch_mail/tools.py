@@ -10,7 +10,7 @@ from custom_components.friedafetch.const import (
     DEFAULT_APPROVAL_DELETE,
     DEFAULT_APPROVAL_MASS,
 )
-from custom_components.friedafetch.llm_api import ICloudTool
+from custom_components.friedafetch.llm_api import ICloudTool, ToolNotFoundError
 from custom_components.friedafetch.schema import vol
 from custom_components.friedafetch.util import UNTRUSTED_NOTICE, clamp
 
@@ -277,7 +277,12 @@ class DailyOverview(ICloudTool):
         from .digest import async_collect  # noqa: PLC0415
 
         ext = self.clients.extensions.get(EXTENSION_NAME)
-        data: dict[str, Any] = await async_collect(hass, self.clients, ext.rules if ext else None)
+        data: dict[str, Any] = await async_collect(
+            hass,
+            self.clients,
+            ext.rules if ext else None,
+            categories=getattr(ext, "mail_categories", None),  # with the AI sorting on: the category of each mail
+        )
         data["content_notice"] = UNTRUSTED_NOTICE
         return data
 
@@ -428,6 +433,82 @@ class AddProposedEvent(ForYouTool):
         return {k: proposal.get(k) for k in ("id", "title", "start", "end", "all_day", "calendar", "status")}
 
 
+class CategoryTool(ICloudTool):
+    """Base for the tools of the AI sorting's categories."""
+
+    @property
+    def categories(self) -> Any:
+        ext = self.clients.extensions.get(EXTENSION_NAME)
+        cats = getattr(ext, "categories", None)
+        if cats is None:
+            raise ValueError("The AI sorting is not available (Frieda Postfach is not set up for this account)")
+        return cats
+
+
+class ListCategories(CategoryTool):
+    name = "mail_list_categories"
+    feature = "mail"
+    description = (
+        "The categories of Frieda Postfach's AI sorting: name, description, the actions turned on for each (move "
+        "to folder, mark as read, flag; they only run in mode 'act', in 'observe' mails are only rated) and how "
+        "often the AI was right about each so far (rated, low confidence, sorted by known sender, corrected, "
+        "accuracy in percent, over the latest ratings kept). Use the names with mail_search(category=...) and "
+        "mail_correct_category; use the figures to judge the sorting before turning actions on."
+    )
+    parameters = vol.Schema({})
+
+    async def run(self, hass, args):
+        return self.categories.overview()
+
+
+class CorrectCategory(CategoryTool):
+    name = "mail_correct_category"
+    feature = "mail"
+    writes = True
+    description = (
+        "Report the right category for a mail the AI sorting rated (uid and mailbox as mail_search returns them) – "
+        "only when the user said so or agreed. It counts in the accuracy figures like a correction in the Frieda "
+        "Postfach panel, and the AI learns from it. Giving the category it already has confirms it. The mail is "
+        "not moved or changed."
+    )
+    parameters = vol.Schema(
+        {
+            vol.Required("uid"): int,
+            vol.Optional("mailbox", description="Default INBOX"): str,
+            vol.Required("category", description="Name from mail_list_categories (or 'other')"): str,
+        }
+    )
+
+    async def run(self, hass, args):
+        cats = self.categories
+        box = self._mailbox(args)
+        uid = int(args["uid"])
+        category = cats.canonical(args["category"])
+        row = cats.find(box, uid)
+        if row is None:  # moved since Frieda Postfach last saw it: by its Message-ID
+            summaries = await self.clients.mail.async_summaries(box, [uid])
+            mid = next((s.get("message_id") for s in summaries if s.get("uid") == uid), None)
+            if not summaries:
+                raise ToolNotFoundError(f"No message {uid} in {box}")
+            row = cats.find_by_message_id(str(mid or ""))
+        rating = row[1] if row is not None else None
+        if rating is None:
+            raise ValueError(
+                "The AI sorting has no rating of this mail (not rated, held back, sorted by a rule, or older than "
+                "the ratings it keeps)"
+            )
+        before = rating.get("corrected") or rating.get("category")
+        updated = await cats.async_correct(rating["id"], category)
+        return {
+            "uid": uid,
+            "mailbox": box,
+            "category": category,
+            "before": before,
+            "ai_category": updated.get("category"),
+            "result": "confirmed" if category == updated.get("category") else "corrected",
+        }
+
+
 TOOL_CLASSES: list[type[ICloudTool]] = [
     ListRules,
     CreateRule,
@@ -438,4 +519,6 @@ TOOL_CLASSES: list[type[ICloudTool]] = [
     MailForYou,
     Parcels,
     AddProposedEvent,
+    ListCategories,
+    CorrectCategory,
 ]

@@ -29,7 +29,8 @@ Frieda Postfach is the part that **acts on its own**:
   short reason – and, if you allow it, sorts it into folders. See [AI sorting](#ai-sorting).
 - **Sensors and events** for automations: unread mail, rule matches, push state, important mails and AI usage; events for every rule match and AI rating. Plus a birthday sensor.
 - **AI tools** for the rules (`mail_list_rules`, `mail_create_rule`, … ), `mail_daily_overview` and the tab
-  *For you* (`mail_for_you`, `calendar_add_proposed_event`); they are added to Frieda's tools for the account, so
+  *For you* (`mail_for_you`, `calendar_add_proposed_event`) and the AI sorting's categories (`mail_list_categories`,
+  `mail_correct_category`); they are added to Frieda's tools for the account, so
   every MCP client and conversation agent that uses Frieda gets them – ask Assist or Claude “what is important in my
   mail today?” or “who still owes me an answer?”.
 
@@ -314,6 +315,15 @@ their own view, *Unsure*, under *Activity* – the place to look first. Correcti
 again with the current categories, each without its own correction among the examples, and shows how many land where
 you put them and which are still off. You can pick another AI entity for the check to compare models. Nothing is
 stored or changed; it counts towards the hourly limit and the kill switch applies.
+
+**For your assistant:** while the AI sorting is on, Frieda's `mail_search`, `mail_get` and `mail_daily_overview` (and
+the important mails of `mail_for_you`) show each mail's category: its name, how it was set (`ai`, `known_sender`,
+`rule` for a rule that moved it into the category's folder, `correction`) and the AI's confidence. `mail_search`
+takes `category` (with `since`, `before` and the other filters) and then looks in every folder that holds mails of that
+category, for questions like “what shipped since yesterday?”. `mail_list_categories` lists the categories with their
+description, actions and accuracy so far, so an assistant can help you check the sorting for a few days before you
+turn the actions on; `mail_correct_category` reports a wrong category (or confirms a right one) and counts like a
+correction in the panel, without moving the mail. The category on `mail_search` and `mail_get` needs Frieda 3.2.
 
 **Describe with Frieda:** next to **+** for a new category, *Describe with Frieda* opens a short conversation: you say
 in your own words which mails belong to it and what should happen to them, and the AI entity you chose turns it into a
