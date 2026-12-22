@@ -100,6 +100,9 @@ Auf Konten, die Frieda im Nur-Lesen-Modus betreibt, läuft nichts automatisch; P
   - Weitergeleitet wird bei neu eingehenden Mails und wenn du im Panel „Jetzt ausführen“ klickst. Automatische und
     von einer KI gestartete Läufe über das ganze Postfach leiten nicht weiter und lassen solche Mails unverändert,
     damit eine Weiterleitung nicht verloren geht.
+  - Scheitert eine Weiterleitung oder ist Senden ausgeschaltet, bleibt die Mail ebenfalls unverändert im Ordner: Sie
+    wird weder gelöscht noch verschoben oder markiert. Postfach versucht es nicht von selbst erneut; „Jetzt ausführen“
+    im Panel holt die Weiterleitung nach.
   - Mails von einer Weiterleitungsadresse, vom Konto selbst und Mails, die Frieda schon weitergeleitet hat
     (Kopfzeile `X-Frieda-Forwarded`), werden nicht weitergeleitet.
   - Höchstens 20 Weiterleitungen pro Lauf; der Rest folgt im nächsten Lauf.

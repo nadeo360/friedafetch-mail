@@ -145,7 +145,39 @@ async def test_failures_are_reported_and_the_rest_goes_on(hass: HomeAssistant) -
     forwarder.side_effect = [ValueError("Recipients not permitted by the send policy"), {"message_id": "<x>"}]
     report = await engine.async_run(scope="new")
     assert report["forwarded"] == 1 and "send policy" in report["errors"][0]["error"]
-    engine._mail.async_move.assert_awaited_once_with("INBOX", [1, 2], "Archive")  # noqa: SLF001 - after forwarding
+    # the one that did not go out stays in the inbox
+    engine._mail.async_move.assert_awaited_once_with("INBOX", [2], "Archive")  # noqa: SLF001
+
+
+async def test_a_mail_that_was_not_forwarded_is_left_alone(hass: HomeAssistant) -> None:
+    actions = {"forward_to": ["buchhaltung@example.com"], "delete": True, "mark_seen": True, "flag": True}
+    engine, forwarder = await _engine(hass, [_invoice(1)], {**INVOICE_RULE, "actions": actions})
+    mail = engine._mail  # noqa: SLF001
+
+    def untouched(report: dict, status: str) -> None:
+        mail.async_delete.assert_not_awaited()
+        mail.async_set_flags.assert_not_awaited()
+        act = report["actions"][0]
+        assert act["forward_status"] == status
+        assert (act["delete"], act["mark_seen"], act["flag"]) == (False, None, None)  # the history says so too
+
+    forwarder.side_effect = OSError("SMTP server not reachable")
+    untouched(await engine.async_run(scope="new", trigger="push"), "failed")
+    engine.forwarder = None  # sending is not available
+    untouched(await engine.async_run(scope="all", trigger="manual"), "forward_unavailable")
+
+    # once sending works again, "Run now" forwards it and then does the rest
+    engine.forwarder = forwarder
+    forwarder.side_effect = None
+    report = await engine.async_run(scope="all", trigger="manual")
+    assert report["forwarded"] == 1
+    mail.async_delete.assert_awaited_once_with("INBOX", [1])
+
+    # already forwarded: nothing to wait for, also without sending
+    mail.async_delete.reset_mock()
+    engine.forwarder = None
+    await engine.async_run(scope="all", trigger="manual")
+    mail.async_delete.assert_awaited_once_with("INBOX", [1])
 
 
 async def test_forwards_per_run_are_capped(hass: HomeAssistant) -> None:

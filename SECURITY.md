@@ -32,7 +32,8 @@ Frieda Postfach extends a Frieda account and inherits its security model
   under Frieda's send rules (sending allowed, recipients policy, hourly quota), for newly arriving mail or a run a
   person starts in the panel (never for unattended or AI-started runs over the whole mailbox), each message once, at
   most 20 per run, and never for mail from a forward address, from the account itself or forwarded by Frieda before
-  (`X-Frieda-Forwarded`). Diagnostics redact the forward addresses.
+  (`X-Frieda-Forwarded`). A message whose forward fails is not deleted or moved. Diagnostics redact the forward
+  addresses.
 - **AI tools** of Frieda Postfach are registered through Frieda and follow its options and approvals; writing rule
   tools are hidden in read-only mode.
 - **Attachments** are only stored through Frieda's attachment store (allowed folder, safe file names, no path
@@ -125,7 +126,8 @@ Frieda Postfach erweitert ein Frieda-Konto und übernimmt dessen Sicherheitsmode
   Sende-Regeln hinaus (Senden erlaubt, Empfänger-Richtlinie, Stundenkontingent), für neu eingehende Mails oder einen
   Lauf, den ein Mensch im Panel startet (nie bei unbeaufsichtigten oder von einer KI gestarteten Läufen über das ganze
   Postfach), jede Mail einmal, höchstens 20 pro Lauf, und nie für Mails von einer Weiterleitungsadresse, vom Konto selbst oder von Frieda schon
-  weitergeleitete (`X-Frieda-Forwarded`). Diagnosedaten schwärzen die Weiterleitungsadressen.
+  weitergeleitete (`X-Frieda-Forwarded`). Eine Mail, deren Weiterleitung scheitert, wird nicht gelöscht oder
+  verschoben. Diagnosedaten schwärzen die Weiterleitungsadressen.
 - **KI-Tools** von Frieda Postfach werden über Frieda angemeldet und folgen deren Optionen und Freigaben; schreibende
   Regel-Tools sind im Nur-Lesen-Modus ausgeblendet.
 - **Anhänge** werden ausschließlich über Friedas Anhang-Ablage gespeichert (erlaubter Ordner, sichere Dateinamen,

@@ -47,6 +47,8 @@ MAX_CHANGES_PER_RUN = 100
 MAX_DELETES_PER_RUN = 50
 MAX_FORWARDS_PER_RUN = 20  # forwarded messages per run; the rest waits for the next run
 MAX_FORWARD_TO = 5  # addresses a rule forwards to
+# what a rule does with a message whose forward did not go out: nothing, or a "forward and delete" rule would lose it
+_UNTOUCHED: dict[str, Any] = {"seen": None, "flag": None, "move_to": None, "delete": False, "save": None}
 FORWARDED_KEEP = 2000  # Message-IDs of forwarded mails remembered, so that no mail goes out twice
 _ADDRESS = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$")
 LIMITED_TRIGGERS = ("auto", "push", "assistant")
@@ -926,7 +928,7 @@ class RuleEngine:
                 if act.stop or act.move_to or act.delete:
                     break
             if decision.get("hold"):
-                decision.update({"seen": None, "flag": None, "move_to": None, "delete": False, "save": None})
+                decision.update(_UNTOUCHED)
             if decision["rules"]:
                 plan[uid] = decision
                 report["matched"] += 1
@@ -959,7 +961,21 @@ class RuleEngine:
         if not plan:
             return
 
-        # execute in batches: flags first (while the messages are still here), then moves/deletes
+        # forwards come first: a message that could not be forwarded is left as it is
+        for uid, d in plan.items():
+            if d["forward"]:
+                status = await self._forward(box, uid, d, report)
+                if status == "failed":
+                    d.update(_UNTOUCHED)
+                for act in report["actions"]:
+                    if act["mailbox"] == box and act["uid"] == uid:
+                        act["forward_status"] = status
+                        if status == "sent" and act.get("message_id"):
+                            self._remember_forward(str(act["message_id"]))
+                        if status == "failed":
+                            act.update({"move_to": None, "delete": False, "mark_seen": None, "flag": None})
+                            act["save_attachments"] = False
+        # then in batches: flags (while the messages are still here), attachments, moves/deletes
         for seen in (True, False):
             group = [u for u, d in plan.items() if d["seen"] is seen]
             if group:
@@ -978,15 +994,6 @@ class RuleEngine:
                 report["errors"].append({"uid": uid, "error": f"Saving attachments failed: {err}"})
                 continue
             report.setdefault("saved_files", []).extend(f["path"] for f in stored if f.get("status") == "saved")
-        # forwards too: they read the message by its uid
-        for uid, d in plan.items():
-            if d["forward"]:
-                status = await self._forward(box, uid, d, report)
-                for act in report["actions"]:
-                    if act["mailbox"] == box and act["uid"] == uid:
-                        act["forward_status"] = status
-                        if status == "sent" and act.get("message_id"):
-                            self._remember_forward(str(act["message_id"]))
         deletes = [u for u, d in plan.items() if d["delete"]]
         if deletes:
             await self._safe(report, self._mail.async_delete(box, deletes))
@@ -1005,22 +1012,22 @@ class RuleEngine:
         targets = {a.casefold() for a in rule.actions.forward_to}
         reason: tuple[str, str] | None = None
         message_id = summary.get("message_id")
-        if self.forwarder is None:
+        if message_id and message_id in self._forwarded:
+            reason = ("forward_done", "this message was forwarded already")
+        elif sender & (targets | self.own_addresses):
+            # from a forward target or from oneself: two rules could pass a message back and forth
+            reason = ("forward_loop", "the message comes from a forward address or from this account")
+        elif self.forwarder is None:
             reason = ("forward_unavailable", "sending e-mail is switched off for this account")
         elif scope != "new" and report.get("trigger") != "manual":
             # an unattended or AI-started run over the whole mailbox would send old mails away; a person who runs
             # the rules in the panel sees the preview first (and the per-run cap still holds)
             reason = ("forward_new_only", "messages are forwarded only when they arrive, not by runs over the mailbox")
-        elif message_id and message_id in self._forwarded:
-            reason = ("forward_done", "this message was forwarded already")
-        elif sender & (targets | self.own_addresses):
-            # from a forward target or from oneself: two rules could pass a message back and forth
-            reason = ("forward_loop", "the message comes from a forward address or from this account")
         if reason is not None:
             report["skipped"].append({"uid": summary["uid"], "rule": rule.name, "code": reason[0], "reason": reason[1]})
             if not decision["forward"]:
                 decision["forward_status"] = reason[0]
-            if reason[0] == "forward_new_only":
+            if reason[0] in ("forward_new_only", "forward_unavailable"):
                 # the mail stays as it is: deleting or moving it now would lose the forward for good
                 decision["hold"] = True
             return

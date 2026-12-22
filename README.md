@@ -99,6 +99,8 @@ Nothing runs automatically on accounts that Frieda keeps in read-only mode; dry 
   Protection against loops and mass sending:
   - Mail is forwarded when it arrives and when you click "Run now" in the panel. Automatic and AI-started runs over
     the whole mailbox do not forward and leave such mail as it is, so that no forward gets lost.
+  - When a forward fails or sending is switched off, the mail is left as it is too: it is not deleted, moved or
+    marked. Postfach does not try again by itself; "Run now" in the panel makes up for the forward.
   - Mail from a forward address, from the account itself, and mail Frieda forwarded already (header
     `X-Frieda-Forwarded`) is not forwarded.
   - At most 20 forwards per run; the rest follows with the next run.
