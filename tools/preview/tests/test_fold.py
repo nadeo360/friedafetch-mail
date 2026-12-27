@@ -56,9 +56,10 @@ def test_opened_and_turned_the_tabs_share_the_title_row(browser, site) -> None:
     page.wait_for_timeout(500)
     assert page.evaluate("() => document.querySelector('friedafetch-mail-panel')._s.tab") == "foryou"
     page.set_viewport_size({"width": 626, "height": 890})  # upright: the tabs below the title again
-    page.wait_for_timeout(700)
-    assert not page.evaluate(
-        "() => !!document.querySelector('friedafetch-mail-panel').shadowRoot.querySelector('.toolbar .tabsbar')"
+    page.wait_for_function(
+        "() => { const r = document.querySelector('friedafetch-mail-panel').shadowRoot;"
+        " return !!r.querySelector('.tabsbar') && !r.querySelector('.toolbar .tabsbar'); }",
+        timeout=5000,
     )
     ctx.close()
 
