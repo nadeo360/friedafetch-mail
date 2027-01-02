@@ -265,3 +265,33 @@ async def test_parcels_and_conversations_against_the_server(
 
     uids = await mail.async_search_uids("Sent Messages", ["HEADER", "In-Reply-To", '"<q1@example.com>"'])
     assert len(uids) == 1  # how the conversation finds my answer
+
+
+async def test_a_search_word_or_message_id_with_line_breaks_is_no_command(account: dict[str, Any], mail: Any) -> None:
+    device = account["device"]
+    device.create("Work")
+    device.append("INBOX", "<1@example.com>")
+    evil = "x\r\nZ1 DELETE Work\r\nZ2 NOOP "
+    for field in ("query", "sender", "recipient", "subject"):
+        assert await mail.async_search("INBOX", **{field: evil}) == []
+    assert (await async_locate(mail, None, "<a\r\nZ1 DELETE Work\r\n>", []))["found"] is False
+    assert "Work" in device.folders()
+
+
+async def test_words_beyond_ascii_are_found_in_the_text(account: dict[str, Any], mail: Any) -> None:
+    device = account["device"]
+    uid = device.append("INBOX", "<1@example.com>", subject="Grüße aus Köln", headers="X-Note: ok\r\n")
+    device.append("INBOX", "<2@example.com>", subject="Hallo")
+    for search in ({"query": "grüße"}, {"subject": "köln"}, {"query": "köln", "subject": "grüße"}):
+        page = await mail.async_search_page("INBOX", **search)
+        assert [m["uid"] for m in page.messages] == [uid] and page.checked is None, search
+    assert (await mail.async_search_page("INBOX", query="tschüß")).messages == []
+    assert len(await mail.async_search("INBOX")) == 2  # the connection works on
+
+
+async def test_a_folder_with_an_umlaut_opens(account: dict[str, Any], mail: Any) -> None:
+    device = account["device"]
+    device.create("Auftr&AOQ-ge")
+    uid = device.append("Auftr&AOQ-ge", "<1@example.com>")
+    for name in ("Aufträge", "Auftra\u0308ge"):
+        assert [m["uid"] for m in await mail.async_search(name)] == [uid]

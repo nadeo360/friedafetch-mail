@@ -11,6 +11,7 @@ from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 
 from custom_components.friedafetch.const import LLM_API_ID
+from custom_components.friedafetch.mail import SearchResult
 from custom_components.friedafetch_mail.categories import MailCategories, describe
 
 from .conftest import setup_core, setup_postfach
@@ -139,7 +140,7 @@ async def test_categories_in_frieda_tools(hass: HomeAssistant) -> None:
 
     # every search shows how each mail was sorted
     found = [summary(1), summary(2), summary(3), summary(4), summary(5), summary(7)]
-    with patch(f"{MAIL}.async_search", AsyncMock(return_value=found)):
+    with patch(f"{MAIL}.async_search_page", AsyncMock(return_value=SearchResult(found))):
         result = await _call(api, "mail_search")
     cats = {m["uid"]: m.get("category") for m in result.data["messages"]}
     assert cats[1] == {"name": "Versand", "source": "ai", "confidence": "high", "importance": 3}
@@ -153,8 +154,10 @@ async def test_categories_in_frieda_tools(hass: HomeAssistant) -> None:
     assert located["places"] == {"INBOX": [1, 2, 3], "Versand": [60]}
     assert located["unlocated"] == 1  # the rule's mail: moved, not looked up yet
 
-    search = AsyncMock(side_effect=lambda box, **kw: [summary(u, box, 6 if u == 60 else None) for u in kw["uids"]])
-    with patch(f"{MAIL}.async_search", search):
+    search = AsyncMock(
+        side_effect=lambda box, **kw: SearchResult([summary(u, box, 6 if u == 60 else None) for u in kw["uids"]])
+    )
+    with patch(f"{MAIL}.async_search_page", search):
         result = await _call(api, "mail_search", category="Versand", since="2026-12-01")
     assert result.error is False, result.data
     assert sorted(m["uid"] for m in result.data["messages"]) == [1, 2, 3, 60]

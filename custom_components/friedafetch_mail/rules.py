@@ -13,6 +13,7 @@ import functools
 import logging
 import re
 import time
+import unicodedata
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
@@ -553,10 +554,16 @@ class RuleEngine:
 
     async def _check_mailboxes(self, rule: Rule) -> None:
         try:
-            boxes = {b["name"] for b in await self._mail.async_mailboxes()}
+            names = [b["name"] for b in await self._mail.async_mailboxes()]
         except MailError as err:
             _LOGGER.debug("Cannot verify mailboxes for rule: %s", err)
             return
+        # "é" can be one character or "e" plus an accent: the rule takes the folder's name as the account lists it
+        boxes = {n: n for n in names} | {unicodedata.normalize("NFC", n): n for n in names}
+        rule.mailbox = boxes.get(unicodedata.normalize("NFC", rule.mailbox), rule.mailbox)
+        if rule.actions.move_to:
+            target = unicodedata.normalize("NFC", rule.actions.move_to)
+            rule.actions.move_to = boxes.get(target, rule.actions.move_to)
         if rule.mailbox not in boxes:
             raise RuleError(f"Mailbox '{rule.mailbox}' does not exist")
         if self._guard is not None:

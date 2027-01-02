@@ -670,3 +670,15 @@ async def test_hits_per_day_start_from_the_stored_runs(hass: HomeAssistant) -> N
     assert engine.daily_since == old  # the oldest stored run: before it nothing was counted
     assert (await engine.async_list())[0]["daily"] == {yesterday: 3}  # older than 30 days does not count
     assert engine._data()["daily_since"] == old  # noqa: SLF001
+
+
+async def test_a_rule_takes_the_folder_name_as_the_account_lists_it(hass: HomeAssistant) -> None:
+    """An assistant writes "ä" as one character; the account may list it as "a" plus dots (friedafetch#33)."""
+    mail, listed = _mail([], []), "Auftra\u0308ge"
+    mail.async_mailboxes = AsyncMock(return_value=[{"name": "INBOX"}, {"name": listed}])
+    engine = RuleEngine(hass, "spelling", mail)
+    rule = {"name": "Shop", "conditions": [{"field": "from", "op": "domain", "value": "shop.example.com"}]}
+    created = await engine.async_create({**rule, "actions": {"move_to": "Auftr\u00e4ge"}})
+    assert created["actions"]["move_to"] == listed
+    with pytest.raises(RuleError, match="does not exist"):
+        await engine.async_create({**rule, "actions": {"move_to": "Antr\u00e4ge"}})
