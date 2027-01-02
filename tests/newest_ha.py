@@ -7,9 +7,15 @@ replaced (httpx in 2026.11); what moved inside it for the plugin is put back her
 
 from __future__ import annotations
 
+import habluetooth.util
 import homeassistant.components.logger as logger
 
 if not hasattr(logger, "_clear_logger_overwrites"):  # moved to logger.helpers in 2026.11
     from homeassistant.components.logger.helpers import _clear_logger_overwrites
 
     logger._clear_logger_overwrites = _clear_logger_overwrites  # noqa: SLF001
+
+if not hasattr(
+    habluetooth.util, "recover_adapter"
+):  # gone in habluetooth 10 (Home Assistant 2027.1); the plugin patches it
+    habluetooth.util.recover_adapter = None
